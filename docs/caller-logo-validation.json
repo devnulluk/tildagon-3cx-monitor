@@ -15,5 +15,5 @@
   "authenticated_logo_http_status": 200,
   "asset_bytes": 259200,
   "pbx_connected_after_deployment": true,
-  "real_incoming_logo_call": "awaiting user check"
+  "real_incoming_logo_call": "User confirmed full caller name fits and Connectix logo displays correctly, 2026-11-30"
 }
