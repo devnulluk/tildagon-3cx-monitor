@@ -43,6 +43,14 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             raise ValueError("NOTIFY_TOKEN must be at least24 ASCII characters without whitespace")
         if any(value and hmac.compare_digest(notify_token, value) for value in (token, control_token)):
             raise ValueError("Notification, read and control tokens must be different")
+    homepage_token = os.environ.get('HOMEPAGE_TOKEN', '') if not demo else ''
+    if homepage_token:
+        from .homepage import validate_token as validate_homepage_token
+        validate_homepage_token(homepage_token)
+        if any(value and value.isascii() and hmac.compare_digest(homepage_token, value) for value in
+               (token, control_token, notify_token, lookup_admin_token or os.environ.get('LOOKUP_ADMIN_TOKEN'),
+                os.environ.get('ADMIN_TOKEN'), os.environ.get('TABLET_TOKEN'))):
+            raise ValueError('Homepage capability must be independent')
     from .notifications import NotificationBroker, ntfy_from_env
     if notifications is None:
         notifications = NotificationBroker()
@@ -303,6 +311,15 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
     app.router.add_get("/healthz", health)
     app.router.add_post("/v1/control/{action:call|dnd}", control)
     app.router.add_post("/v1/notify", notify)
+    if homepage_token:
+        from .homepage import add_routes as add_homepage_routes, summary as homepage_summary
+        def get_homepage_summary():
+            # Model cached PBX data only. Never observe numbers, start lookups,
+            # load logos/calendar, or expose call/control/session details.
+            snapshot = build_state(config, source.snapshot, connected=source.connected,
+                                   age_seconds=source.age_seconds, status=source.status)
+            return homepage_summary(snapshot, device_commands.admin_snapshot(), source.connected)
+        add_homepage_routes(app, homepage_token, get_homepage_summary)
     if not demo and os.environ.get('TABLET_TOKEN'):
         tablet_token=os.environ['TABLET_TOKEN']
         if any(value and hmac.compare_digest(tablet_token,value) for value in (token,control_token,notify_token,lookup_admin_token,os.environ.get('ADMIN_TOKEN'))):

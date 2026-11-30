@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "pbx": "Online",
+  "spaceagon": "Online",
+  "waveshare": "Online",
+  "busy": "1 / 4",
+  "team_busy": 1,
+  "team_ringing": 0,
+  "team_total": 4,
+  "counts_available": true
+}

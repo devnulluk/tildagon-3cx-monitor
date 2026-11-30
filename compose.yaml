@@ -1,13 +1,14 @@
 services:
   tildagon-3cx:
     build: .
-    image: tildagon-3cx-monitor:0.13.1
+    image: tildagon-3cx-monitor:0.14.0
     restart: unless-stopped
     stop_grace_period: 30s
     ports:
       - "${BRIDGE_BIND_ADDRESS:-127.0.0.1}:8787:8787"
     environment:
       TABLET_TOKEN: ${TABLET_TOKEN:-}
+      HOMEPAGE_TOKEN: ${HOMEPAGE_TOKEN:-}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}

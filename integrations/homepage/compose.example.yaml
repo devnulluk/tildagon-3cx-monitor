@@ -1,0 +1,8 @@
+# Fragments to merge into the existing services, not a replacement stack.
+services:
+  spaceport-broker:
+    environment:
+      HOMEPAGE_TOKEN: ${SPACEPORT_HOMEPAGE_TOKEN:?Set a dedicated widget token}
+  homepage:
+    environment:
+      HOMEPAGE_VAR_SPACEPORT_TOKEN: ${SPACEPORT_HOMEPAGE_TOKEN:?Set the same widget token}

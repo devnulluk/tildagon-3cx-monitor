@@ -1,0 +1,26 @@
+# Merge this card into an existing group in services.yaml; do not replace the file.
+- Desk:
+    - Mission Control:
+        icon: mdi-space-station
+        href: https://broker.example/admin
+        description: Spaceagon · Waveshare · 3CX
+        widget:
+          type: customapi
+          url: http://spaceport-broker:8787/v1/homepage
+          method: GET
+          refreshInterval: 10000
+          headers:
+            Authorization: "Bearer {{HOMEPAGE_VAR_SPACEPORT_TOKEN}}"
+          mappings:
+            - field: pbx
+              label: 3CX
+              format: text
+            - field: spaceagon
+              label: Spaceagon
+              format: text
+            - field: waveshare
+              label: Waveshare
+              format: text
+            - field: busy
+              label: On calls
+              format: text

@@ -215,3 +215,5 @@ Open **A → Focus orbit → C**, or press keyboard **P**, for a Pomodoro timer 
 [Caller names, company logos and phonebook image uploads](docs/CALLER-LOGOS.md)
 
 [Authentik sign-in for Mission Control and the number book](docs/AUTHENTIK.md)
+
+[Homepage dashboard integration and agent setup guide](integrations/homepage/README.md)
