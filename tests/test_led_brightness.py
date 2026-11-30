@@ -89,7 +89,7 @@ class BrightnessTests(unittest.TestCase):
                             (300, (255, 0, 200)), (500, (0, 0, 0))):
             self.assertEqual(value.led_frame(now), [colour] * 12)
 
-    def test_eeh_priority_pulse_ignores_normal_level_and_restores_it_after_call(self):
+    def test_eeh_priority_pulse_restores_normal_level_when_answered(self):
         value = controller.Controller(eeh_brightness=0.03)
         payload = snapshot()
         normal = controls.own_colour(payload, True, 0, value.eeh_brightness)
@@ -101,7 +101,8 @@ class BrightnessTests(unittest.TestCase):
                 self.assertEqual(controls.own_colour(payload, True, now, level), colour)
         for state in ("dialing", "connected", "busy", "hold", "held"):
             payload["own"]["calls"] = [{"state": state, "direction": "inbound", "priority": True}]
-            self.assertEqual(controls.own_colour(payload, True, 700, value.eeh_brightness), (230, 10, 10))
+            self.assertEqual(controls.own_colour(payload, True, 700, value.eeh_brightness),
+                             (230, 10, 10) if state == "dialing" else (6, 0, 0))
         payload["own"]["calls"] = []
         self.assertEqual(value.eeh_brightness, 0.03)
         self.assertEqual(controls.own_colour(payload, True, 1000, value.eeh_brightness), normal)
@@ -111,13 +112,32 @@ class BrightnessTests(unittest.TestCase):
         payload["alert"] = {"priority": True, "state": "ringing", "direction": "inbound"}
         payload["team"][0]["calls"] = [payload["alert"]]
         self.assertEqual(controls.own_colour(payload, True, 0), (0, 4, 0))
-        for state, direction in (("ringing", "outbound"), ("connected", "inbound"), ("hold", "inbound")):
+        for state, direction in (("ringing", "outbound"), ("dialing", "outbound")):
             payload["own"]["calls"] = [{"state": state, "direction": direction, "priority": True}]
             self.assertEqual(controls.own_colour(payload, True, 0), (230, 10, 10))
         payload["own"]["calls"] = [{"state": "connected", "direction": "inbound", "priority": False}]
         self.assertEqual(controls.own_colour(payload, True, 0), (6, 0, 0))
         payload["own"]["calls"] = [{"state": "ringing", "direction": "inbound", "priority": True}]
         self.assertEqual(controls.own_colour(payload, False, 0), (3, 1, 0))
+
+    def test_ring_priority_answer_transition_restores_each_saved_level(self):
+        for level in (0, .03, .15, .5, 1):
+            value = controller.Controller(ring_brightness=level)
+            payload = snapshot()
+            call = {"id": "priority", "state": "ringing", "direction": "inbound", "priority": True}
+            payload["own"]["calls"] = [call]
+            payload["alert"] = call
+            value.accept(payload, 0)
+            self.assertEqual(value.led_frame(0), [(255, 0, 200)] * 12)
+            payload["alert"] = None
+            for state in ("connected", "hold", "held", "busy"):
+                call["state"] = state
+                value.accept(payload, 100)
+                normal = controller.Controller(ring_brightness=level)
+                ordinary = snapshot()
+                normal.accept(ordinary, 100)
+                self.assertEqual(value.led_frame(100), normal.led_frame(100))
+                self.assertEqual(value.ring_brightness, level)
 
 
 if __name__ == "__main__":

@@ -80,14 +80,14 @@ class RingSettingsTests(unittest.TestCase):
             self.assertEqual(value.led_frame(now), [colour] * 12)
         self.assertEqual(value.ring_brightness, 0)
 
-    def test_priority_override_lasts_for_active_call_then_restores_latest_setting(self):
+    def test_priority_override_ends_on_answer_and_restores_latest_setting(self):
         payload = snapshot()
         value = controller.Controller(ring_brightness=0.15)
         value.accept(payload, 0)
         normal = value.led_frame(0)
         for status in ("dialing", "connected", "hold", "held", "busy"):
             payload["own"]["calls"] = [{"state": status, "priority": True}]
-            self.assertEqual(value.led_frame(0)[9], (0, 145, 25))
+            self.assertEqual(value.led_frame(0)[9], (0, 145, 25) if status == "dialing" else (0, 21, 3))
             self.assertEqual(value.ring_brightness, 0.15)
         value.ring_brightness = 0.25
         payload["own"]["calls"] = []

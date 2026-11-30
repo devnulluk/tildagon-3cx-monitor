@@ -81,9 +81,9 @@ def own_colour(payload, live, now_ms, brightness=0.03):
     supplied_calls = own.get("calls")
     calls = [call for call in supplied_calls if isinstance(call, dict)] if isinstance(supplied_calls, list) else []
     if any(call.get("priority") and call.get("state") in
-           ("ringing", "dialing", "connected", "busy", "hold", "held") for call in calls):
-        # Keep an active priority call visible for its whole lifetime. This is
-        # a temporary scale override; the saved normal EEH level is unchanged.
+           ("ringing", "dialing") for call in calls):
+        # Boost priority call setup only; established calls use the saved
+        # normal EEH level.
         brightness = 1.0
     ringing = [call for call in calls if call.get("state") == "ringing" and call.get("direction") == "inbound"]
     if ringing:

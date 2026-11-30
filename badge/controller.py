@@ -244,7 +244,7 @@ class Controller:
         calls = own.get("calls") if isinstance(own, dict) else None
         if not isinstance(calls, list):
             return False
-        active_states = ("ringing", "dialing", "connected", "hold", "held", "busy")
+        active_states = ("ringing", "dialing")
         return any(isinstance(call, dict) and call.get("priority")
                    and call.get("state") in active_states for call in calls)
 
@@ -273,7 +273,7 @@ class Controller:
                 first, last = self.led_range(index)
                 for led in range(first - 1, last):
                     frame[led] = colour
-        # A live own priority call temporarily overrides the user's ring level,
-        # including after it is answered. Never change the stored preference.
+        # Boost priority call setup only; answering or holding restores the
+        # configured ring level without changing the stored preference.
         level = 1.0 if self._priority_ring_override(now_ms) else self.ring_brightness
         return [tuple(int(channel * level) for channel in colour) for colour in frame]
