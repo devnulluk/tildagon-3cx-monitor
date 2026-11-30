@@ -21,13 +21,14 @@ def digest(value):
 
 
 class SignIn:
-    def __init__(self, issuer, client_id, client_secret, origin, username):
+    def __init__(self, issuer, client_id, client_secret, origin, username, backchannel=''):
         self.issuer = issuer
         self.origin = origin
         self.redirect = origin + '/admin'
         self.client_id = client_id
         self.client_secret = client_secret
         self.username = username
+        self.backchannel = backchannel
         for url in (issuer, origin):
             parsed = urlsplit(url)
             if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
@@ -36,6 +37,10 @@ class SignIn:
             raise ValueError('OIDC origin must have no path; issuer must end with a slash')
         if not all(isinstance(v, str) and v for v in (client_id, client_secret, username)):
             raise ValueError('OIDC client and allowed username are required')
+        if backchannel:
+            parsed = urlsplit(backchannel)
+            if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment:
+                raise ValueError('OIDC backchannel must be an HTTPS origin without credentials or a path')
         self.pending = {}
         self.sessions = {}
         self.http = None
@@ -52,7 +57,7 @@ class SignIn:
             return None
         if not all(values):
             raise ValueError('All five OIDC settings are required when sign-in is enabled')
-        return cls(*values)
+        return cls(*values, backchannel=os.environ.get('OIDC_BACKCHANNEL_ORIGIN', ''))
 
     async def lifetime(self, app):
         self.http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12), trust_env=False)
@@ -75,7 +80,17 @@ class SignIn:
 
     async def _json(self, url, data=None):
         method = self.http.post if data is not None else self.http.get
-        async with method(url, **({'data': data} if data is not None else {}), allow_redirects=False) as response:
+        options = {'data': data} if data is not None else {}
+        if self.backchannel:
+            public = urlsplit(self.issuer)
+            target = urlsplit(url)
+            if target.scheme != 'https' or target.netloc != public.netloc:
+                raise ValueError('Backchannel is restricted to the configured issuer')
+            # Keep the public Host, SNI and certificate name while connecting
+            # through the existing private TLS proxy. Never disable verification.
+            url = self.backchannel + target.path + ('?' + target.query if target.query else '')
+            options.update(headers={'Host': public.netloc}, server_hostname=public.hostname)
+        async with method(url, **options, allow_redirects=False) as response:
             if response.status != 200:
                 raise ValueError('Identity provider request failed')
             raw = await response.content.read(262145)

@@ -1,7 +1,7 @@
 import json
 import time
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import jwt
@@ -154,3 +154,27 @@ class SignInTests(unittest.IsolatedAsyncioTestCase):
     def test_partial_configuration_fails_closed(self):
         with patch.dict('os.environ', {'OIDC_ISSUER': 'https://auth.example/'}, clear=True):
             with self.assertRaises(ValueError): SignIn.from_env()
+
+    async def test_private_backchannel_keeps_public_tls_identity(self):
+        from types import SimpleNamespace
+        self.signin.backchannel = 'https://tls-proxy:8443'
+        response = SimpleNamespace(status=200, content=SimpleNamespace(read=AsyncMock(return_value=b'{"ok":true}')))
+        context = AsyncMock()
+        context.__aenter__.return_value = response
+        get = Mock(return_value=context)
+        self.signin.http = SimpleNamespace(get=get, post=get)
+        result = await SignIn._json(self.signin, self.signin.issuer+'jwks/')
+        self.assertEqual(result, {'ok': True})
+        args, options = get.call_args
+        self.assertEqual(args[0], 'https://tls-proxy:8443/application/o/spaceport/jwks/')
+        self.assertEqual(options['server_hostname'], 'auth.example')
+        self.assertEqual(options['headers'], {'Host': 'auth.example'})
+        self.assertNotIn('ssl', options)
+        self.assertFalse(options['allow_redirects'])
+        with self.assertRaises(ValueError):
+            await SignIn._json(self.signin, 'https://other.example/token', {'client_secret': 'secret'})
+
+    def test_backchannel_rejects_insecure_or_ambiguous_origins(self):
+        for value in ('http://proxy:8080', 'https://user:password@proxy', 'https://proxy/path', 'https://proxy?x=1'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                SignIn('https://auth.example/', 'id', 'secret', 'https://desk.example', 'captain', value)

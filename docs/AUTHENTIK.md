@@ -27,6 +27,8 @@ OIDC_ALLOWED_USERNAME=your-username
 
 All five are required together. Partial configuration prevents startup. Credentials belong in private service configuration, never in the repository or a device configuration file.
 
+When the issuer hostname is private and does not resolve inside Docker, optionally set `OIDC_BACKCHANNEL_ORIGIN=https://your-internal-tls-proxy:8443`. Only the server's discovery, token exchange and signing-key requests use it. Public browser URLs and issuer checks remain unchanged. Requests retain the public Host header and TLS SNI, and verify the certificate against the public issuer hostname. Plain HTTP and disabled certificate verification are not supported. Permit only the broker's stable source address in that private proxy's access policy; do not open the whole Docker subnet.
+
 Only the existing `/admin` path is needed for login, callback and local sign-out; these use query parameters. A proxy must preserve query strings and cookies. Public API paths and device authorization headers are unchanged. Authentik discovery and its token/JWKS endpoints must be reachable by the Docker host with valid HTTPS certificates.
 
 ## Behaviour and security
