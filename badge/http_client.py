@@ -427,6 +427,20 @@ class StateClient:
         self._dispose(detached)
 
     def get(self, url, token, ca_file="ca.der", timeout=5):
+        # A proxy may close an otherwise reusable idle socket without warning.
+        # Only GET is replayed, once, within the original request deadline.
+        start = _ticks()
+        reused = self._stream is not None
+        try:
+            return self._get_once(url, token, ca_file, timeout)
+        except (OSError, HTTPError) as error:
+            dropped = isinstance(error, OSError) or str(error) in (
+                "TRUNCATED HTTP RESPONSE", "Bridge connection closed")
+            if not reused or not dropped:
+                raise
+            return self._get_once(url, token, ca_file, _remaining(start, timeout))
+
+    def _get_once(self, url, token, ca_file="ca.der", timeout=5):
         with self._lock:
             if self._closed:
                 raise HTTPError("STATE CLIENT CLOSED")

@@ -809,7 +809,7 @@ class ThreeCXMonitor(app.App):
         return False
 
     def _device_report(self):
-        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.27.1',
+        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.27.2',
                 'ack':self._remote_ack,'settings':{
                 'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
                 'matrix_brightness':round(self.matrix.call_brightness*100),'focus_brightness':round(self.matrix.focus_brightness*100),

@@ -26,7 +26,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.10.1";
+static constexpr char VERSION[]="0.10.3";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -79,6 +79,8 @@ static void expanderReset() {
   writeReg(3,dir&~2);writeReg(1,out&~2);delay(20);writeReg(1,out|2);delay(120);
 }
 
+static volatile int networkStatus=0,networkReportStatus=0;
+static volatile uint32_t networkRequestMs=0,networkGoodAt=0,networkSuccesses=0,networkFailures=0;
 static bool validOrigin(const String& value) {
   if(!value.startsWith("https://")||value.length()>200)return false;
   String host=value.substring(8);
@@ -110,42 +112,59 @@ static void provision(const String& line) {
 }
 
 
+// HTTPClient decodes chunked responses into this bounded sink.
+class BoundedResponse : public Stream {
+ public:
+  String body;
+  size_t write(uint8_t c) override {return write(&c,1);}
+  size_t write(const uint8_t* data,size_t size) override {
+    if(size>32768-body.length())return 0;
+    return body.concat(reinterpret_cast<const char*>(data),size)?size:0;
+  }
+  int available() override {return 0;}
+  int read() override {return -1;}
+  int peek() override {return -1;}
+  void flush() override {}
+};
 static void networkTask(void*) {
   uint32_t lastConnect=0;
   uint32_t lastReport=0,reportSeq=0;String reportBoot=String(esp_random(),HEX)+String(esp_random(),HEX);
+  WiFiClientSecure tls;tls.setCACert(ca.c_str());tls.setHandshakeTimeout(4);
+  HTTPClient http;http.useHTTP10(false);http.setReuse(true);http.setTimeout(1200);http.setConnectTimeout(1500);http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
   for(;;) {
+    bool pollAccepted=false,reportSent=false;
     if(configured&&WiFi.status()!=WL_CONNECTED&&millis()-lastConnect>15000){lastConnect=millis();WiFi.begin(ssid.c_str(),password.c_str());}
     if(configured&&WiFi.status()==WL_CONNECTED&&time(nullptr)>1700000000) {
-      WiFiClientSecure tls;tls.setCACert(ca.c_str());tls.setHandshakeTimeout(4);
-      HTTPClient http;http.useHTTP10(true);http.setTimeout(2500);http.setConnectTimeout(2000);http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
       if(http.begin(tls,origin+"/v1/state")) {
         http.addHeader("Authorization","Bearer "+token);http.addHeader("Accept","application/json");
-        int code=http.GET();
-        if(code==200&&http.getSize()>=0&&http.getSize()<=65536) {
-          // Bound even a chunked/missing-length response before parsing.
-          String body;body.reserve(16384);auto stream=http.getStreamPtr();uint32_t start=millis();
-          while((http.connected()||stream->available())&&millis()-start<2500&&body.length()<=65536) {
-            while(stream->available()&&body.length()<=65536)body+=char(stream->read());
-            if(http.getSize()>=0&&body.length()>=size_t(http.getSize()))break;
-            vTaskDelay(1);
-          }
-          JsonDocument j;
-          if(body.length()<=65536&&!deserializeJson(j,body)&&j["version"]==1&&j["own"].is<JsonObject>()&&j["team"].is<JsonArray>()) {
-            Snapshot s=parseState(j,millis(),partnerNumber.c_str(),partnerName.c_str(),partnerSurname.c_str());xSemaphoreTake(stateLock,portMAX_DELAY);latest=s;engine.accept(s);dashboard.accept(dashboardSnapshot(s));xSemaphoreGive(stateLock);
-          }
+        const uint32_t started=millis();
+        int code=http.GET();networkStatus=code;
+        bool accepted=false;
+        if(code==200&&http.getSize()<=32768) {
+          BoundedResponse response;
+          if(http.writeToStream(&response)>=0) {
+            JsonDocument j;
+            if(!deserializeJson(j,response.body)&&j["version"]==1&&j["own"].is<JsonObject>()&&j["team"].is<JsonArray>()) {
+              Snapshot s=parseState(j,millis(),partnerNumber.c_str(),partnerName.c_str(),partnerSurname.c_str());xSemaphoreTake(stateLock,portMAX_DELAY);latest=s;engine.accept(s);dashboard.accept(dashboardSnapshot(s));xSemaphoreGive(stateLock);
+              accepted=true;pollAccepted=true;networkGoodAt=millis();++networkSuccesses;
+            } else networkStatus=-1002;
+          } else networkStatus=-1001;
         }
+        networkRequestMs=millis()-started;
+        if(!accepted){++networkFailures;tls.stop();}
         http.end();
-        if(millis()-lastReport>=10000){
+        if(accepted&&millis()-lastReport>=10000){
+          reportSent=true;
           lastReport=millis();JsonDocument report;report["device"]="waveshare";report["boot"]=reportBoot;report["seq"]=++reportSeq;report["version"]=VERSION;
           xSemaphoreTake(stateLock,portMAX_DELAY);
           auto settings=report["settings"].to<JsonObject>();settings["volume"]=volume;settings["priority_volume"]=priorityVolume;settings["brightness"]=brightness;settings["muted"]=permanentMute;settings["demo"]=demo;settings["page"]=page;settings["frame_counter"]=renderCounter;settings["presence_enabled"]=presence.status().enabled;settings["phone_nearby"]=presence.allows();
           if(!reportedCommand.empty()){report["ack"]["id"]=reportedCommand;report["ack"]["status"]=reportedCommandStatus;}
           xSemaphoreGive(stateLock);String json;serializeJson(report,json);
-          if(http.begin(tls,origin+"/v1/state")){http.addHeader("Authorization","Bearer "+token);http.addHeader("Content-Type","application/json");http.POST(json);http.end();}
+          if(http.begin(tls,origin+"/v1/state")){http.addHeader("Authorization","Bearer "+token);http.addHeader("Content-Type","application/json");networkReportStatus=http.POST(json);BoundedResponse reply;http.writeToStream(&reply);http.end();}
         }
       }
     }
-    vTaskDelay(pdMS_TO_TICKS(750));
+    vTaskDelay(pdMS_TO_TICKS(pollAccepted&&!reportSent?750:50));
   }
 }
 
@@ -247,7 +266,7 @@ static void webSetup() {
     String out;serializeJson(j,out);web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out);
   });
   web.on("/",HTTP_GET,[]{if(authenticate())web.send(200,"text/html",FPSTR(WEB_PAGE));});
-  web.on("/status",HTTP_GET,[]{if(!authenticate())return;JsonDocument j;xSemaphoreTake(stateLock,portMAX_DELAY);j["live"]=dashboard.fresh(millis());j["phone_live"]=engine.fresh(millis());xSemaphoreGive(stateLock);j["version"]=VERSION;j["muted"]=permanentMute;j["demo"]=demo;j["volume"]=volume;j["brightness"]=brightness;j["audio_ready"]=audioReady;j["welcome_call_day"]=dailyWelcomeCall.lastDay;j["welcome_call_active"]=pipeUntil&&int32_t(pipeUntil-millis())>0;j["audio_nonzero_samples"]=audioNonzeroSamples;j["free_heap"]=ESP.getFreeHeap();j["minimum_heap"]=ESP.getMinFreeHeap();auto ps=presence.status();j["presence_enabled"]=ps.enabled;j["phone_enrolled"]=ps.enrolled;j["phone_nearby"]=ps.nearby(millis());j["presence_rssi"]=ps.rssi;j["presence_threshold"]=ps.threshold;j["presence_timeout"]=ps.grace/1000;j["pairing"]=presence.pairing();String out;serializeJson(j,out);web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out);});
+  web.on("/status",HTTP_GET,[]{if(!authenticate())return;JsonDocument j;xSemaphoreTake(stateLock,portMAX_DELAY);j["live"]=dashboard.fresh(millis());j["phone_live"]=engine.fresh(millis());xSemaphoreGive(stateLock);j["network_status"]=networkStatus;j["report_status"]=networkReportStatus;j["request_ms"]=networkRequestMs;j["feed_age_ms"]=networkGoodAt?millis()-networkGoodAt:0xffffffff;j["network_successes"]=networkSuccesses;j["network_failures"]=networkFailures;j["wifi_rssi"]=WiFi.RSSI();j["uptime_ms"]=millis();j["version"]=VERSION;j["muted"]=permanentMute;j["demo"]=demo;j["volume"]=volume;j["brightness"]=brightness;j["audio_ready"]=audioReady;j["welcome_call_day"]=dailyWelcomeCall.lastDay;j["welcome_call_active"]=pipeUntil&&int32_t(pipeUntil-millis())>0;j["audio_nonzero_samples"]=audioNonzeroSamples;j["free_heap"]=ESP.getFreeHeap();j["minimum_heap"]=ESP.getMinFreeHeap();auto ps=presence.status();j["presence_enabled"]=ps.enabled;j["phone_enrolled"]=ps.enrolled;j["phone_nearby"]=ps.nearby(millis());j["presence_rssi"]=ps.rssi;j["presence_threshold"]=ps.threshold;j["presence_timeout"]=ps.grace/1000;j["pairing"]=presence.pairing();String out;serializeJson(j,out);web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out);});
   web.on("/action",HTTP_POST,[]{
     if(!authenticate())return;
     if(web.header("X-Spaceport")!="1"||web.arg("plain").length()>256){web.send(400);return;}

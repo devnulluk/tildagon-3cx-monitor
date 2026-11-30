@@ -117,6 +117,21 @@ class StateClientSecurityTests(unittest.TestCase):
     def get(self, url=None, token=None, ca=None):
         return self.session.get(url or self.url, token or self.token, str(ca or self.ca))
 
+    def test_proxy_idle_close_reconnects_once_for_read_only_get(self):
+        with self.harness.patched():
+            self.get()
+            self.harness.wires[0].closed = True
+            self.assertEqual(self.get(), {"ok": True})
+            self.assertEqual(len(self.harness.wires), 2)
+
+    def test_authentication_rejection_is_never_replayed(self):
+        with self.harness.patched():
+            self.get()
+            self.harness.replies = [b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"]
+            with self.assertRaises(client.HTTPError):
+                self.get()
+            self.assertEqual(len(self.harness.wires), 1)
+
     def test_native_ca_loader_required_identity_and_connection_reuse(self):
         with self.harness.patched():
             self.assertEqual(self.get(), {"ok": True})
