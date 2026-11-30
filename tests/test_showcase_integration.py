@@ -125,7 +125,7 @@ class ShowcaseIntegrationTests(ShowcaseFixtures, unittest.TestCase):
                 self.assertIn("%d%%" % item["progress"], words)
         elif feature == "call":
             call = payload["own"]["calls"][0]
-            self.assertIn(monitor.config["partner_name"] if stage["partner"] and call["state"] != "connected" else call["peer_name"], words)
+            self.assertIn(monitor.config["partner_name"] if stage["partner"] and call["state"] != "connected" else call["peer_name"], " ".join(words))
             self.assertNotIn(call["peer_number"], words)
             if call["state"] == "connected":
                 self.assertIn("00:00", words)

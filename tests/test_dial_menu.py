@@ -76,7 +76,7 @@ class DialMenuTests(unittest.TestCase):
         value.update(alert=incoming);value['own'].update(state='ringing',calls=[incoming])
         monitor.controller.accept(value,monitor.clock_ms)
         canvas=support.RecordingCanvas();monitor.draw(canvas)
-        self.assertIn('Priority caller',[item['text'] for item in canvas.records])
+        self.assertIn('Priority caller',' '.join(item['text'] for item in canvas.records))
         self.assertNotIn('MENU',[item['text'] for item in canvas.records])
         monitor._menu_key('ENTER')
         self.assertIsNone(monitor.controls.pending)

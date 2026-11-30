@@ -1,7 +1,7 @@
 services:
   tildagon-3cx:
     build: .
-    image: tildagon-3cx-monitor:0.11.0
+    image: tildagon-3cx-monitor:0.12.0
     restart: unless-stopped
     stop_grace_period: 30s
     ports:

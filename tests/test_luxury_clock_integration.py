@@ -89,7 +89,7 @@ class LuxuryClockIntegrationTests(unittest.TestCase):
                     with patch.object(module, "post_json") as post:
                         records = self.fixture.draw(monitor)
                 words = [item["text"] for item in records]
-                self.assertIn("Example Caller", words)
+                self.assertIn("Example Caller", " ".join(words))
                 self.assertFalse(any("447700900456" in word.replace("+", "") for word in words))
                 draw.assert_not_called()
                 post.assert_not_called()

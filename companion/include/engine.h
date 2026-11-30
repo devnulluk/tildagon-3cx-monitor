@@ -9,7 +9,7 @@ namespace spaceport {
 enum class View { Offline, Idle, Ringing, Call, Notice };
 enum class Cue { Silent, Direct, Internal, Queue, Group, Priority, Partner, Info, Urgent };
 struct Call {
-  std::string id, state, name, number, route, kind;
+  std::string id, state, name, number, route, kind, logoId;
   bool priority=false, partner=false, incoming=false;
 };
 struct Notice {

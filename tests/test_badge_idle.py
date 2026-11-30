@@ -336,7 +336,7 @@ class BadgeIdleTests(unittest.TestCase):
             texts = [record["text"] for record in self.draw(monitor)]
             face.assert_not_called()
         self.assertNotIn("+441632960123", texts)
-        self.assertIn("Alice Smith", texts)
+        self.assertIn("Alice Smith", " ".join(texts))
         self.assertNotIn("Overcast", texts)
         self.assertNotIn("EEH", texts)
 

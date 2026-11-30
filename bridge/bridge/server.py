@@ -113,6 +113,11 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
+    logo_store = None
+    if caller_book is not None:
+        from .logos import Logos
+        logo_store = Logos(caller_book)
+
     async def state(request):
         if token:
             expected = "Bearer " + token
@@ -120,6 +125,10 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             if not supplied.isascii() or not hmac.compare_digest(supplied, expected):
                 return web.json_response({"error": "unauthorized"}, status=401,
                                          headers={"WWW-Authenticate": "Bearer"})
+        if 'logo' in request.query:
+            raw = logo_store.asset(request.query['logo']) if logo_store else None
+            if raw is None:return web.json_response({'error':'not_found'},status=404)
+            return web.Response(body=raw,content_type='application/octet-stream')
         state_config = dict(config)
         if caller_book is not None:
             try:
@@ -160,6 +169,9 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
                 try:
                     caller_book.observe(number, call.get("direction", ""),
                         eligible=complete and not named(call.get("peer_name")))
+                    logo_store.observe(number)
+                    logo = logo_store.metadata(number)
+                    if logo:call['logo_id']=logo['id'];call['logo_mode']=logo['mode']
                 except Exception:
                     pass
         body["own"]["presence"] = (dict(actions.own_presence) if actions else
@@ -289,7 +301,7 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             raise ValueError('Tablet capability must be independent')
         from .tablet import add_routes as add_tablet_routes
         async def tablet_state(request):
-            response=await state(request.clone(headers={'Authorization':'Bearer '+token}))
+            response=await state(request.clone(rel_url=request.rel_url.with_query({}),headers={'Authorization':'Bearer '+token}))
             return json.loads(response.text)
         add_tablet_routes(app,tablet_token,tablet_state,device_commands)
     if not demo and os.environ.get("ADMIN_TOKEN"):
@@ -298,14 +310,15 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             raise ValueError("Administrator token must be independent")
         from .admin import add_routes as add_admin_routes
         async def admin_state(request):
-            response = await state(request.clone(headers={"Authorization": "Bearer " + token}))
+            response = await state(request.clone(rel_url=request.rel_url.with_query({}),headers={"Authorization": "Bearer " + token}))
             result=json.loads(response.text);result.update(device_commands.admin_snapshot());return result
         add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands)
     if caller_book is not None:
         from .caller_review import add_routes
-        add_routes(app, caller_book, lookup_admin_token)
+        add_routes(app, caller_book, lookup_admin_token, logos=logo_store)
         async def caller_book_lifetime(app):
             yield
+            await logo_store.close()
             await caller_book.close()
         app.cleanup_ctx.append(caller_book_lifetime)
 

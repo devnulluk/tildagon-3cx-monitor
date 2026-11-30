@@ -26,7 +26,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.10.3";
+static constexpr char VERSION[]="0.11.0";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -126,6 +126,39 @@ class BoundedResponse : public Stream {
   int peek() override {return -1;}
   void flush() override {}
 };
+static uint16_t* callerLogo=nullptr;
+static std::string callerLogoId,failedLogoId;
+static uint32_t failedLogoAt=0;
+class LogoResponse : public Stream {
+ public:
+  uint8_t* data;size_t used=0;
+  explicit LogoResponse(uint8_t* p):data(p){}
+  size_t write(uint8_t c) override {return write(&c,1);}
+  size_t write(const uint8_t* p,size_t count) override {if(count>259200-used)return 0;memcpy(data+used,p,count);used+=count;return count;}
+  int available() override{return 0;}int read() override{return -1;}int peek() override{return -1;}void flush() override{}
+};
+static bool validLogoId(const std::string& id){if(id.size()!=64)return false;for(char c:id)if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;return true;}
+static void fetchCallerLogo(HTTPClient& http,WiFiClientSecure& tls,const std::string& id){
+ if(!validLogoId(id)||id==callerLogoId||(id==failedLogoId&&millis()-failedLogoAt<60000))return;
+ auto buffer=(uint16_t*)heap_caps_malloc(259200,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);if(!buffer)return;
+ bool ok=false;
+ if(http.begin(tls,origin+"/v1/state?logo="+String(id.c_str()))){http.addHeader("Authorization","Bearer "+token);http.addHeader("Accept","application/octet-stream");http.setTimeout(2000);
+  int status=http.GET();if(status==200&&http.getSize()==259200){LogoResponse response((uint8_t*)buffer);ok=http.writeToStream(&response)==259200&&response.used==259200;}
+  if(!ok)tls.stop();http.end();http.setTimeout(1200);
+ }
+ if(ok){xSemaphoreTake(stateLock,portMAX_DELAY);auto old=callerLogo;callerLogo=buffer;callerLogoId=id;if(old)heap_caps_free(old);xSemaphoreGive(stateLock);}
+ else {heap_caps_free(buffer);failedLogoId=id;failedLogoAt=millis();}
+}
+static bool drawCallerLogo(const Presentation& phone,const Snapshot& snapshot){
+ const Call* call=nullptr;for(const auto& c:snapshot.calls)if("call:"+c.id==phone.id){call=&c;break;}
+ if(!call||!validLogoId(call->logoId))return false;
+ xSemaphoreTake(stateLock,portMAX_DELAY);bool ready=callerLogo&&callerLogoId==call->logoId;
+ if(ready)screen.draw16bitRGBBitmap(0,0,callerLogo,360,360);xSemaphoreGive(stateLock);
+ if(!ready)return false;
+ screen.fillRoundRect(72,13,216,27,10,SP_NAVY);label(screen,"INCOMING CALL",33,1,SP_CYAN,200);
+ screen.fillRoundRect(28,286,304,49,12,SP_NAVY);label(screen,call->name.empty()?call->number:call->name,317,2,SP_WHITE,282);
+ return true;
+}
 static void networkTask(void*) {
   uint32_t lastConnect=0;
   uint32_t lastReport=0,reportSeq=0;String reportBoot=String(esp_random(),HEX)+String(esp_random(),HEX);
@@ -139,20 +172,21 @@ static void networkTask(void*) {
         http.addHeader("Authorization","Bearer "+token);http.addHeader("Accept","application/json");
         const uint32_t started=millis();
         int code=http.GET();networkStatus=code;
-        bool accepted=false;
+        bool accepted=false;std::string wantedLogo;
         if(code==200&&http.getSize()<=32768) {
           BoundedResponse response;
           if(http.writeToStream(&response)>=0) {
             JsonDocument j;
             if(!deserializeJson(j,response.body)&&j["version"]==1&&j["own"].is<JsonObject>()&&j["team"].is<JsonArray>()) {
               Snapshot s=parseState(j,millis(),partnerNumber.c_str(),partnerName.c_str(),partnerSurname.c_str());xSemaphoreTake(stateLock,portMAX_DELAY);latest=s;engine.accept(s);dashboard.accept(dashboardSnapshot(s));xSemaphoreGive(stateLock);
-              accepted=true;pollAccepted=true;networkGoodAt=millis();++networkSuccesses;
+              accepted=true;pollAccepted=true;networkGoodAt=millis();++networkSuccesses;for(const auto& call:s.calls)if(active(call)&&validLogoId(call.logoId)){wantedLogo=call.logoId;break;}
             } else networkStatus=-1002;
           } else networkStatus=-1001;
         }
         networkRequestMs=millis()-started;
         if(!accepted){++networkFailures;tls.stop();}
         http.end();
+        if(accepted&&!wantedLogo.empty()&&wantedLogo!=callerLogoId){fetchCallerLogo(http,tls,wantedLogo);reportSent=true;}
         if(accepted&&millis()-lastReport>=10000){
           reportSent=true;
           lastReport=millis();JsonDocument report;report["device"]="waveshare";report["boot"]=reportBoot;report["seq"]=++reportSeq;report["version"]=VERSION;
@@ -386,6 +420,7 @@ void loop() {
     ledcWrite(0,(away?std::min(brightness,15):brightness)*255/100);
     if(displayReady&&away){screen.fillScreen(0);screen.drawRoundRect(157,130,46,37,7,SP_CYAN);screen.drawCircle(180,127,15,SP_CYAN);screen.fillRect(154,131,52,12,0);screen.drawRoundRect(157,137,46,37,7,SP_CYAN);label(screen,"AWAY",213,3,SP_WHITE);label(screen,"PHONE NOT NEARBY",250,1,SP_CYAN);screen.flush();}
     else if(displayReady&&welcomeUntil&&int32_t(welcomeUntil-now)>0){renderWelcome(screen,now);screen.flush();}
+    else if(displayReady&&phone.view==View::Ringing&&(!p.priority||phone.priority)&&drawCallerLogo(phone,s)){screen.flush();}
     else if(displayReady){render(screen,p,s,now,idlePage,configured,(presence.status().enabled?String(""):WiFi.localIP().toString()).c_str(),permanentMute,demo);screen.flush();}
   }
   delay(2);

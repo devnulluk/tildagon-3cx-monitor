@@ -15,13 +15,22 @@ PAGE = r'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="view
 async function api(path,data){const options={headers:{Authorization:'Bearer '+token,'X-Caller-Review':'1'},cache:'no-store'};if(data){options.method='POST';options.headers['Content-Type']='application/json';options.body=JSON.stringify(data)}const r=await fetch('/lookup/api/'+path,options);if(!r.ok)throw Error(r.status===401?'Review password not accepted.':'Request failed ('+r.status+').');return r.json()}
 function element(tag,txt,cls){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;return e}
 async function review(number,action,name){try{await api('review',{number,action,name});message(action==='reject'?'Rejected. This number will not trigger another AI lookup.':'Saved as confirmed. No API call is needed for this number.');await refresh()}catch(e){$('error').textContent=e.message}}
-function render(){const q=$('search').value.toLowerCase(),f=$('filter').value;$('entries').replaceChildren();let count=0;for(const r of rows){if(f&&r.status!==f||q&&!((r.name+' '+r.number).toLowerCase().includes(q)))continue;count++;const card=element('article'),top=element('div',null,'row');top.append(element('div',(r.status==='guessed'?'Likely: ':'')+(r.name||'No match yet'),'name'),element('span',r.status,'badge '+r.status));card.append(top,element('p',r.number,'number'));if(r.source_url){const a=element('a','View source ↗');a.href=r.source_url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);if(r.evidence)card.append(element('p',r.evidence,'sources'))}card.append(element('p',(r.direction||'Saved number')+' · '+(r.last_seen?new Date(r.last_seen*1000).toLocaleString():''),'sources'));const actions=element('div',null,'actions row'),input=element('input');input.value=r.name;input.maxLength=80;input.placeholder='Correct name';input.setAttribute('aria-label','Correct name for '+r.number);actions.append(input);const save=element('button','Save correction','primary');save.onclick=()=>review(r.number,'correct',input.value);actions.append(save);if(r.status==='guessed'){const confirm=element('button','Confirm match');confirm.onclick=()=>review(r.number,'confirm','');actions.append(confirm)}if(r.status!=='rejected'){const reject=element('button','Reject / keep number');reject.onclick=()=>review(r.number,'reject','');actions.append(reject)}card.append(actions);$('entries').append(card)}if(!count)$('entries').append(element('div',rows.length?'No entries match this filter.':'Your number book is ready. Incoming and outgoing external calls will appear here.','panel empty'))}
+let logoUrls=[];function render(){for(const u of logoUrls)URL.revokeObjectURL(u);logoUrls=[];const q=$('search').value.toLowerCase(),f=$('filter').value;$('entries').replaceChildren();let count=0;for(const r of rows){if(f&&r.status!==f||q&&!((r.name+' '+r.number).toLowerCase().includes(q)))continue;count++;const card=element('article'),top=element('div',null,'row');top.append(element('div',(r.status==='guessed'?'Likely: ':'')+(r.name||'No match yet'),'name'),element('span',r.status,'badge '+r.status));card.append(top,element('p',r.number,'number'));if(r.source_url){const a=element('a','View source ↗');a.href=r.source_url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);if(r.evidence)card.append(element('p',r.evidence,'sources'))}card.append(element('p',(r.direction||'Saved number')+' · '+(r.last_seen?new Date(r.last_seen*1000).toLocaleString():''),'sources'));const actions=element('div',null,'actions row'),input=element('input');input.value=r.name;input.maxLength=80;input.placeholder='Correct name';input.setAttribute('aria-label','Correct name for '+r.number);actions.append(input);const save=element('button','Save correction','primary');save.onclick=()=>review(r.number,'correct',input.value);actions.append(save);if(r.status==='guessed'){const confirm=element('button','Confirm match');confirm.onclick=()=>review(r.number,'confirm','');actions.append(confirm)}if(r.status!=='rejected'){const reject=element('button','Reject / keep number');reject.onclick=()=>review(r.number,'reject','');actions.append(reject)}card.append(actions);logoEditor(card,r);$('entries').append(card)}if(!count)$('entries').append(element('div',rows.length?'No entries match this filter.':'Your number book is ready. Incoming and outgoing external calls will appear here.','panel empty'))}
+function logoEditor(card,r){
+ const box=element('div',null,'actions row');const mode=element('select');mode.setAttribute('aria-label','Logo display for '+r.number);
+ for(const [v,t] of [['fit','Fit logo (default)'],['full','Fill entire screen']]){let o=element('option',t);o.value=v;mode.append(o)}mode.value=r.logo?.mode||'fit';box.append(mode);
+ if(r.logo){let img=element('img');img.alt='Saved caller image';img.width=110;img.height=110;img.style.borderRadius='50%';box.prepend(img);fetch('/lookup/api/entries?logo='+r.logo.id,{headers:{Authorization:'Bearer '+token,'X-Caller-Review':'1'},cache:'no-store'}).then(x=>{if(!x.ok)throw Error();return x.blob()}).then(b=>{let u=URL.createObjectURL(b);logoUrls.push(u);img.src=u}).catch(()=>{});mode.onchange=async()=>{try{await api('review',{number:r.number,action:'logo_mode',mode:mode.value});await refresh()}catch(e){$('error').textContent=e.message}}}
+ const upload=element('input');upload.type='file';upload.accept='image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/svg+xml';upload.setAttribute('aria-label','Upload caller logo');
+ upload.onchange=async()=>{const f=upload.files[0];if(!f)return;if(f.size>2*1024*1024){$('error').textContent='Choose an image smaller than 2 MB.';return}try{const encoded=await new Promise((ok,no)=>{let reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f)});await api('review',{number:r.number,action:'logo_upload',image:encoded,mode:mode.value});message('Caller image saved.');await refresh()}catch(e){$('error').textContent=e.message}};box.append(upload);
+ const site=element('input');site.type='url';site.placeholder='https://company-website.example';site.value=r.website||'';site.setAttribute('aria-label','Company website for '+r.number);box.append(site);let saveSite=element('button','Save website');saveSite.onclick=async()=>{try{await api('review',{number:r.number,action:'logo_website',website:site.value});await refresh()}catch(e){$('error').textContent=e.message}};box.append(saveSite);let auto=element('button','Find website logo');auto.disabled=!r.website;auto.onclick=async()=>{await api('review',{number:r.number,action:'logo_auto'});message('Searching the matched website for an icon. Refresh shortly.');};box.append(auto);
+ if(r.logo){let remove=element('button','Remove logo');remove.onclick=async()=>{await api('review',{number:r.number,action:'logo_remove'});await refresh()};box.append(remove)}card.append(box)
+}
 async function refresh(){const [book,status]=await Promise.all([api('entries'),api('status')]);rows=book.entries;$('stats').textContent=(status.enabled?status.model+' · web search':'AI lookup disabled')+' / '+status.requests_today+' of '+status.daily_limit+' daily requests';render()}
 $('loginForm').onsubmit=async e=>{e.preventDefault();token=$('password').value;$('password').value='';try{await refresh();$('login').classList.add('hidden');$('app').classList.remove('hidden');message('Unlocked.')}catch(e){token='';$('error').textContent=e.message}};$('refresh').onclick=()=>refresh().catch(e=>$('error').textContent=e.message);$('lock').onclick=()=>{token='';rows=[];$('entries').replaceChildren();$('app').classList.add('hidden');$('login').classList.remove('hidden');$('stats').textContent='Locked';message('Locked.')};$('search').oninput=render;$('filter').onchange=render;$('addForm').onsubmit=async e=>{e.preventDefault();await review($('newNumber').value,'correct',$('newName').value)};
 </script></html>'''
 
 
-def add_routes(app, book, admin_token):
+def add_routes(app, book, admin_token, logos=None):
     if not isinstance(admin_token, str) or len(admin_token) < 24 or not admin_token.isascii() or any(c.isspace() for c in admin_token):
         raise ValueError('LOOKUP_ADMIN_TOKEN must be at least 24 ASCII characters')
 
@@ -32,7 +41,7 @@ def add_routes(app, book, admin_token):
     async def page(request):
         return web.Response(text=PAGE, content_type='text/html', headers={
             'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
+            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; img-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"})
 
     async def api(request):
         if not authorized(request):
@@ -44,15 +53,34 @@ def add_routes(app, book, admin_token):
             if request.content_type != 'application/json':
                 return web.json_response({'error': 'invalid_request'}, status=400)
             try:
-                value = await request.json()
-                if not isinstance(value, dict) or set(value) != {'number', 'action', 'name'}:
-                    raise ValueError()
-                book.review(value['number'], value['action'], value['name'])
+                value = await request.clone(client_max_size=3*1024*1024).json()
+                if not isinstance(value,dict):raise ValueError()
+                action=value.get('action')
+                if logos and action=='logo_upload' and set(value)=={'number','action','image','mode'}:
+                    import base64,binascii
+                    try:raw=base64.b64decode(value['image'],validate=True)
+                    except (ValueError,binascii.Error,TypeError):raise ValueError()
+                    await logos.upload(value['number'],raw,value['mode'])
+                elif logos and action=='logo_website' and set(value)=={'number','action','website'}:
+                    logos.website(value['number'],value['website'])
+                elif logos and action=='logo_mode' and set(value)=={'number','action','mode'}:
+                    await logos.change_mode(value['number'],value['mode'])
+                elif logos and action in ('logo_auto','logo_remove') and set(value)=={'number','action'}:
+                    if action=='logo_auto':logos.observe(value['number'],force=True)
+                    else:logos.remove(value['number'])
+                elif set(value)=={'number','action','name'}:book.review(value['number'],action,value['name'])
+                else:raise ValueError()
             except (ValueError, TypeError):
                 return web.json_response({'error': 'invalid_review'}, status=400)
             return web.json_response({'saved': True})
         if request.match_info['what'] == 'entries':
-            return web.json_response({'entries': book.entries()})
+            if 'logo' in request.query:
+                raw=logos.asset(request.query['logo'],preview=True) if logos else None
+                return web.Response(body=raw,content_type='image/png') if raw else web.json_response({'error':'not_found'},status=404)
+            entries=book.entries()
+            if logos:
+                for entry in entries:entry['logo']=logos.metadata(entry['number'])
+            return web.json_response({'entries': entries})
         return web.json_response(book.status())
 
     app.router.add_get('/lookup', page)

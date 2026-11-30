@@ -12,7 +12,7 @@ inline Snapshot parseState(JsonDocument& j,uint32_t now,const std::string& partn
     if(s.calls.size()>=8)break;
     Call v;v.id=ascii(c["id"]|"",64);if(v.id.empty())continue;
     v.state=ascii(c["state"]|"",16);v.name=ascii(c["peer_name"]|"",80);v.number=ascii(c["peer_number"]|"",40);
-    v.kind=ascii(c["kind"]|"",20);v.priority=c["priority"]==true;v.incoming=c["direction"]=="inbound";
+    v.logoId=ascii(c["logo_id"]|"",64);v.kind=ascii(c["kind"]|"",20);v.priority=c["priority"]==true;v.incoming=c["direction"]=="inbound";
     // Empty queue fields are common: select the first nonempty route explicitly.
     for(const char *field:{"queue_name","queue_number","ring_group_name","ring_group_number","ddi_name","ddi"}) {
       std::string route=ascii(c[field]|"",60);if(!route.empty()){v.route=route;break;}

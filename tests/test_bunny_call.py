@@ -27,7 +27,7 @@ class BunnyCallTests(unittest.TestCase):
             module, monitor, _, _ = fixture.monitor()
             fixture.incoming(monitor, number='+441632960123', name=name)
             words = [item['text'] for item in fixture.draw(monitor)]
-            self.assertEqual(name in words, known if name else False)
+            self.assertEqual(bool(name) and name in " ".join(words), known if name else False)
             digits = ''.join(word for word in words if word and all(c in '+0123456789' for c in word))
             self.assertEqual(digits, '' if known else '+441632960123')
             self.assertNotIn('MB', words)

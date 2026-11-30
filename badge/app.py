@@ -14,6 +14,7 @@ from system.patterndisplay.events import PatternDisable
 from tildagonos import tildagonos
 
 from .controller import Controller, call_colour, call_label
+from .caller_layout import fit_name
 from .demo import SCENARIOS, snapshot
 from .http_client import get_json, post_json, StateClient, ClockError, TLSError, HTTPError
 from .clock_sync import ClockSync, clock_valid, sync_clock
@@ -809,7 +810,7 @@ class ThreeCXMonitor(app.App):
         return False
 
     def _device_report(self):
-        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.27.3',
+        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.27.4',
                 'ack':self._remote_ack,'settings':{
                 'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
                 'matrix_brightness':round(self.matrix.call_brightness*100),'focus_brightness':round(self.matrix.focus_brightness*100),
@@ -1495,6 +1496,17 @@ class ThreeCXMonitor(app.App):
         self._text(ctx, " ".join(words[:middle]), -17, 25)
         self._text(ctx, " ".join(words[middle:]), 19, 25)
 
+    def _draw_caller_name(self, ctx, name):
+        cached = getattr(self, '_caller_name_layout', None)
+        if cached is None or cached[0] != name:
+            def measure(value, size):
+                ctx.font_size = size
+                return ctx.text_width(value)
+            size, lines = fit_name(name, measure)
+            cached = self._caller_name_layout = (name, size, lines)
+        for line, y, width in cached[2]:
+            self._text(ctx, line, y, cached[1], width+1)
+
     def _draw_call(self, ctx, call, incoming=False):
         colour = tuple(value / 255 for value in call_colour(call))
         label = call_label(call)
@@ -1535,9 +1547,13 @@ class ThreeCXMonitor(app.App):
             direction = 'OUTGOING' if call.get('direction') == 'outbound' else 'INCOMING' if call.get('direction') == 'inbound' else 'CALL'
             self._text(ctx, direction + ' / ' + (route or label.replace('PRIORITY / ', '')), 84, 14, 194, colour, minimum_size=10)
             return
-        self._text(ctx, str(self.config.get("partner_name") or "Partner").upper() if beloved else "PRIORITY" if call.get("priority") else label,
-                   -63, 24, 155 if beloved else 190, colour)
         peer = self._named_peer(call)
+        if peer:
+            self._text(ctx, "PRIORITY" if call.get("priority") else label, -94, 22 if call.get("priority") else 14, 136, colour, minimum_size=10)
+            self._draw_caller_name(ctx, peer)
+            self._text(ctx, route or (label.replace("PRIORITY / ", "") if call.get("priority") else "INCOMING CALL"), 94, 18, 136, colour, minimum_size=10)
+            return
+        self._text(ctx, "PRIORITY" if call.get("priority") else label, -63, 24, 190, colour)
         if peer:
             self._text(ctx, peer, -20, 48, 210, minimum_size=18)
             number_lines = 0
