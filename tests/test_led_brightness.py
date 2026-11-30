@@ -69,14 +69,14 @@ class BrightnessTests(unittest.TestCase):
         self.assertEqual(controller.Controller(eeh_brightness=float("nan")).eeh_brightness, 0.03)
 
     def test_eeh_level_does_not_affect_ring_when_ring_is_set_to_full(self):
-        expected = [(230, 10, 10)] * 3 + [(12, 12, 14)] * 3 + [(255, 155, 0)] * 3 + [(0, 145, 25)] * 3
+        expected = [(230, 10, 10)] * 3 + [(120, 65, 0)] * 3 + [(255, 155, 0)] * 3 + [(0, 145, 25)] * 3
         for level in (0, 0.03, 0.5, 1):
             with self.subTest(level=level):
                 value = controller.Controller(eeh_brightness=level, ring_brightness=1)
                 value.accept(snapshot(), 0)
                 self.assertEqual(value.led_frame(0), expected)
                 self.assertEqual(value.led_frame(350)[6:9], [(0, 0, 0)] * 3)
-                self.assertEqual(value.led_frame(5000), [(12, 12, 14)] * 12)
+                self.assertEqual(value.led_frame(5000), [(120, 65, 0)] * 12)
 
     def test_outer_incoming_calls_and_priority_are_never_dimmed(self):
         value = controller.Controller(eeh_brightness=0, ring_brightness=1)
@@ -117,7 +117,7 @@ class BrightnessTests(unittest.TestCase):
         payload["own"]["calls"] = [{"state": "connected", "direction": "inbound", "priority": False}]
         self.assertEqual(controls.own_colour(payload, True, 0), (6, 0, 0))
         payload["own"]["calls"] = [{"state": "ringing", "direction": "inbound", "priority": True}]
-        self.assertEqual(controls.own_colour(payload, False, 0), (0, 0, 0))
+        self.assertEqual(controls.own_colour(payload, False, 0), (3, 1, 0))
 
 
 if __name__ == "__main__":

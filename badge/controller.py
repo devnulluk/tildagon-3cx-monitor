@@ -7,7 +7,7 @@ milliseconds supplied by the app, rather than wall-clock time.
 STALE_MS = 5000
 PAGE_SIZE = 12
 OFF = (0, 0, 0)
-UNKNOWN = (12, 12, 14)
+UNKNOWN = (120, 65, 0)
 KINDS = {
     "internal": (255, 155, 0),
     "queue": (0, 230, 255),

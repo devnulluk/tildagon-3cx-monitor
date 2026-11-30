@@ -72,7 +72,7 @@ def _fresh_presence(own):
 
 
 def own_colour(payload, live, now_ms, brightness=0.03):
-    unknown = (12, 12, 14)
+    unknown = (120, 65, 0)
     if not live or not isinstance(payload, dict):
         return _scale(unknown, brightness)
     own = payload.get("own") or {}

@@ -74,7 +74,7 @@ class BadgeTests(unittest.TestCase):
         self.controller.failed()
         self.assertTrue(self.controller.live(5999))
         self.assertFalse(self.controller.live(6000))
-        self.assertEqual(set(self.controller.led_frame(6000)), {(12, 12, 14)})
+        self.assertEqual(set(self.controller.led_frame(6000)), {(120, 65, 0)})
         self.assertIsNone(self.controller.alert(6000))
 
     def test_source_age_counts_towards_staleness(self):
@@ -89,7 +89,7 @@ class BadgeTests(unittest.TestCase):
         self.controller.accept(self.payload, 1200)
         self.assertFalse(self.controller.live(1200))
         self.assertEqual(self.controller.status(1200), "PBX DOWN")
-        self.assertEqual(set(self.controller.led_frame(1200)), {(12, 12, 14)})
+        self.assertEqual(set(self.controller.led_frame(1200)), {(120, 65, 0)})
 
     def test_disconnected_initial_snapshot_can_have_no_source_age(self):
         self.payload["connected"] = False
@@ -392,7 +392,7 @@ class BadgeAppTests(unittest.TestCase):
         monitor.update(200)
         # Call data is still recent; only the older presence evidence expired.
         self.assertTrue(monitor.controller.live(monitor.clock_ms))
-        self.assertEqual(monitor.expansions.colours[-1], (0, 0, 0))
+        self.assertEqual(monitor.expansions.colours[-1], (3, 1, 0))
         effective = monitor._status_payload()["own"]["presence"]
         self.assertAlmostEqual(effective["age_seconds"], 5.1)
         self.assertFalse(effective["confirmed"])
@@ -416,7 +416,7 @@ class BadgeAppTests(unittest.TestCase):
         context = RecordingCanvas()
         monitor.draw(context)
         self.assertNotIn("MB", [record["text"] for record in context.records])
-        self.assertEqual(monitor.expansions.colours[-1], (0, 0, 0))
+        self.assertEqual(monitor.expansions.colours[-1], (3, 1, 0))
 
     def test_idle_overview_uses_large_initials_in_two_by_two_grid_without_small_chrome(self):
         _, monitor, _ = self.live_monitor()
@@ -594,7 +594,7 @@ class BadgeAppTests(unittest.TestCase):
         _, monitor, hw = self.live_monitor()
         monitor.controller.payload["connected"] = False
         monitor.update(0)
-        self.assertEqual(hw.leds[1:13], [(1, 1, 2)] * 12)
+        self.assertEqual(hw.leds[1:13], [(18, 9, 0)] * 12)
         context = RecordingCanvas()
         monitor.draw(context)
         self.assertIn("OFFLINE", [record["text"] for record in context.records])

@@ -22,7 +22,7 @@ class RingSettingsTests(unittest.TestCase):
         self.assertEqual(value.ring_brightness, 0.15)
         self.assertEqual(value.eeh_brightness, 0.03)
         value.accept(snapshot(), 0)
-        self.assertEqual(value.led_frame(0), [(34, 1, 1)] * 3 + [(1, 1, 2)] * 3
+        self.assertEqual(value.led_frame(0), [(34, 1, 1)] * 3 + [(18, 9, 0)] * 3
                          + [(38, 23, 0)] * 3 + [(0, 21, 3)] * 3)
 
     def test_old_brightness_alias_still_only_changes_eeh(self):
@@ -102,7 +102,7 @@ class RingSettingsTests(unittest.TestCase):
             payload["connected"] = connected
             payload["own"]["calls"] = [{"state": "connected", "priority": True}]
             value.accept(payload, 0)
-            self.assertEqual(value.led_frame(now), [(1, 1, 2)] * 12)
+            self.assertEqual(value.led_frame(now), [(18, 9, 0)] * 12)
 
     def test_teammate_priority_and_finished_own_calls_do_not_trigger_full_override(self):
         payload = snapshot()

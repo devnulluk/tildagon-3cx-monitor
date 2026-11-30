@@ -810,7 +810,7 @@ class ThreeCXMonitor(app.App):
         return False
 
     def _device_report(self):
-        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.27.4',
+        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.27.5',
                 'ack':self._remote_ack,'settings':{
                 'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
                 'matrix_brightness':round(self.matrix.call_brightness*100),'focus_brightness':round(self.matrix.focus_brightness*100),
@@ -1001,6 +1001,36 @@ class ThreeCXMonitor(app.App):
             self.controller.own_view = True
         self.controls.finish({"status": "demo"}, self.clock_ms)
         self._accept_demo()
+
+    def _clock_frame_due(self, now):
+        # Only idle clocks are rate limited. Call/UI updates remain immediate.
+        clock_page = self.idle_pages.page(now) == 'clock'
+        fallback = (self._phone_clock_role() and not self.controller.live(now)
+                    and self.controller.payload is not None and not self.controller.held_team(now))
+        if (not (clock_page or fallback) or self.settings_open or self.menu_open
+                or self.focus_open or self.showcase is not None or self.demo_mode
+                or self.away.away(now) or self.away.welcoming(now)
+                or (not fallback and self._phone_attention(now)) or self._visible_notification(now)
+                or self.notifications_open or self.controls.is_busy
+                or now < self.controls.message_until or now < self._brightness_notice_until):
+            self._clock_render_key = None
+            return True
+        key = (now//1000, self.clock_style, self.idle_pages.page(now))
+        if key == getattr(self, '_clock_render_key', None):return False
+        self._clock_render_key = key
+        return True
+
+    async def run(self, render_update):
+        # Keep the normal input/LED update loop running between clock frames.
+        previous = time.ticks_ms()
+        while True:
+            current = time.ticks_ms()
+            updated = self.update(time.ticks_diff(current, previous))
+            previous = current
+            if updated is not False and self._clock_frame_due(self._now()):
+                await render_update()
+            else:
+                await asyncio.sleep(.05)
 
     def update(self, delta):
         if self._stopping:
@@ -1377,6 +1407,8 @@ class ThreeCXMonitor(app.App):
 
     def _draw_idle(self, ctx, now):
         page = self.idle_pages.page(now) or ("clock" if self._phone_clock_role() else "weather")
+        if page == 'clock' and self.showcase is None and not self.demo_mode:
+            now = now//1000*1000
         weather, fresh, elapsed = self._weather(now)
         local = self._local_weather_time(weather, elapsed)
         sky = self._sky(weather, elapsed, local)
