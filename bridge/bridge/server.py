@@ -103,6 +103,12 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
 
     from .admin import DeviceCommands
     device_commands = DeviceCommands()
+    partner = None
+    if not demo and os.environ.get('ADMIN_TOKEN'):
+        from .partner import PartnerSettings
+        seed = json.loads(os.environ['PARTNER_PROFILE_JSON']) if os.environ.get('PARTNER_PROFILE_JSON') else None
+        partner = PartnerSettings(os.environ.get('PARTNER_SETTINGS_FILE', '/data/partner-settings.json'), config, seed)
+        partner.apply_speed_dial(actions)
 
     def authorized(request, expected_token):
         value = request.headers.get("Authorization", "")
@@ -137,7 +143,7 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             raw = logo_store.asset(request.query['logo']) if logo_store else None
             if raw is None:return web.json_response({'error':'not_found'},status=404)
             return web.Response(body=raw,content_type='application/octet-stream')
-        state_config = dict(config)
+        state_config = partner.model_config(config) if partner else dict(config)
         if caller_book is not None:
             try:
                 state_config["caller_book"] = caller_book.names()
@@ -150,8 +156,10 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
         body = build_state(state_config, source.snapshot, connected=source.connected,
                            age_seconds=source.age_seconds, demo=demo,
                            status=source.status)
+        if partner:
+            partner.decorate(body)
         if phonebook is not None and body["connected"]:
-            manual = {normalize_number(number, config.get("country_code", "44")) for number in config.get("contacts", {})}
+            manual = {normalize_number(number, config.get("country_code", "44")) for number in state_config.get("contacts", {})}
             numbers = []
             for call in body["own"]["calls"]:
                 number = call.get("peer_number")
@@ -336,8 +344,10 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
         from .admin import add_routes as add_admin_routes
         async def admin_state(request):
             response = await state(request.clone(rel_url=request.rel_url.with_query({}),headers={"Authorization": "Bearer " + token}))
-            result=json.loads(response.text);result.update(device_commands.admin_snapshot());return result
-        add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands)
+            result=json.loads(response.text);result.update(device_commands.admin_snapshot())
+            if partner: result['partner_settings'] = partner.admin_snapshot(result)
+            return result
+        add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands, partner=partner)
     if caller_book is not None:
         from .caller_review import add_routes
         add_routes(app, caller_book, lookup_admin_token, logos=logo_store)

@@ -185,6 +185,7 @@ class SignIn:
     def render(self, text, authenticated, path):
         """Reuse existing dashboard controls; no administrator token reaches a browser."""
         import re
+        text = text.replace('The number book retains its separate review password.', 'Your Authentik session also unlocks the number book.')
         login = '<section id="login" class="panel"><h2>Welcome aboard</h2><p>Sign in with your authorised Authentik account.</p><a href="/admin?auth=login&amp;next=' + path + '">Sign in with Authentik →</a></section>'
         text = re.sub(r'<section id=["\']?login["\']?\s[^>]*>.*?</section>', lambda _: login, text, count=1, flags=re.S)
         # Legacy form no longer exists; replace its event handler before script runs.

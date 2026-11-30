@@ -1,7 +1,7 @@
 services:
   tildagon-3cx:
     build: .
-    image: tildagon-3cx-monitor:0.14.0
+    image: tildagon-3cx-monitor:0.15.0
     restart: unless-stopped
     stop_grace_period: 30s
     ports:
@@ -10,6 +10,8 @@ services:
       TABLET_TOKEN: ${TABLET_TOKEN:-}
       HOMEPAGE_TOKEN: ${HOMEPAGE_TOKEN:-}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      PARTNER_SETTINGS_FILE: /data/partner-settings.json
+      PARTNER_PROFILE_JSON: ${PARTNER_PROFILE_JSON:-}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}

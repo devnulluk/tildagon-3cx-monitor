@@ -46,6 +46,45 @@ def partner_active(payload, live, config, demo=False):
     return any(partner_call(call, config, demo) for call in calls[:16])
 
 
+def observe_profile(config, payload):
+    """Apply one complete broker revision in memory; no partial configuration."""
+    profile = payload.get('partner_profile') if isinstance(payload, dict) else None
+    if not isinstance(profile, dict):return False
+    revision = profile.get('revision')
+    if type(revision) is not int or revision < 0:return False
+    if config.get('_partner_revision') == revision:return True
+    numbers = profile.get('incoming_numbers')
+    if not isinstance(numbers, list) or len(numbers) > 8 or any(normalise(n) is None for n in numbers):return False
+    for key, maximum in (('name', 40), ('surname', 60)):
+        if not isinstance(profile.get(key), str) or len(profile[key]) > maximum or any(ord(c) < 32 for c in profile[key]):return False
+    for key, options in (('animation', ('bunny','hearts','standard')), ('matrix', ('heart','name','off')),
+                         ('led_mode', ('normal','pulse','steady')), ('ringtone', ('partner','priority','direct','silent'))):
+        if profile.get(key) not in options:return False
+    colour = profile.get('led_colour')
+    if not isinstance(colour, str) or len(colour) != 7 or colour[0] != '#':return False
+    try:rgb=tuple(int(colour[n:n+2],16) for n in (1,3,5))
+    except ValueError:return False
+    level=profile.get('led_brightness')
+    if type(level) is not int or not 0<=level<=100:return False
+    config.update(partner_name=profile['name'],partner_surname=profile['surname'],partner_numbers=list(numbers),
+        partner_animation=profile['animation'],partner_matrix=profile['matrix'],partner_led_mode=profile['led_mode'],
+        partner_led_rgb=rgb,partner_led_brightness=level/100,_partner_revision=revision)
+    return True
+
+
+def partner_led(payload, live, config, now_ms, demo=False):
+    """Custom incoming lights share one slow frame on the ring and EEH."""
+    if not live or config.get('partner_led_mode','normal') == 'normal':return None
+    calls = (payload.get('own') or {}).get('calls') if isinstance(payload,dict) else None
+    if not isinstance(calls,list):return None
+    ringing=[c for c in calls if isinstance(c,dict) and c.get('state')=='ringing' and c.get('direction')=='inbound']
+    ringing.sort(key=lambda call:not call.get('priority'))
+    if not ringing or not partner_call(ringing[0],config,demo):return None
+    level=config.get('partner_led_brightness',1)
+    if config.get('partner_led_mode')=='pulse':level*=.25+.75*(.5+.5*math.sin(now_ms*2*math.pi/2400))
+    return tuple(int(channel*level) for channel in config.get('partner_led_rgb',(255,0,140)))
+
+
 def draw_love(ctx, now_ms):
     """Two rose hearts frame the caller ID without covering its readout."""
     pulse = .8 + .2 * math.sin(now_ms / 280)

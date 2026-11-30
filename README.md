@@ -217,3 +217,5 @@ Open **A → Focus orbit → C**, or press keyboard **P**, for a Pomodoro timer 
 [Authentik sign-in for Mission Control and the number book](docs/AUTHENTIK.md)
 
 [Homepage dashboard integration and agent setup guide](integrations/homepage/README.md)
+
+[Configure the crowned partner speed dial and incoming-call effects in Mission Control](docs/PARTNER-SETTINGS.md)

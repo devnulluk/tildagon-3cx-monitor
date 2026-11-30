@@ -60,13 +60,14 @@ class DeviceCommands:
     def report(self,data):
         if not isinstance(data,dict) or set(data)-{'device','boot','seq','settings','ack','version'}:raise ValueError()
         device=data.get('device');settings=data.get('settings')
-        allowed={'spaceagon':{'ring_brightness','eeh_brightness','matrix_brightness','focus_brightness','focus_direction','theme','clock','focus_minutes','break_minutes','long_break_minutes','long_break_every','focus_phase','focus_paused','focus_remaining','frame_counter'},
-                 'waveshare':{'volume','priority_volume','brightness','muted','demo','page','frame_counter','presence_enabled','phone_nearby'}}
+        allowed={'spaceagon':{'ring_brightness','eeh_brightness','matrix_brightness','focus_brightness','focus_direction','theme','clock','focus_minutes','break_minutes','long_break_minutes','long_break_every','partner_revision','focus_phase','focus_paused','focus_remaining','frame_counter'},
+                 'waveshare':{'volume','priority_volume','brightness','muted','demo','page','frame_counter','presence_enabled','phone_nearby','partner_revision'}}
         if device not in allowed or not isinstance(settings,dict) or set(settings)-allowed[device]:raise ValueError()
         if not isinstance(data.get('boot'),str) or not 1<=len(data['boot'])<=40 or type(data.get('seq')) is not int or data['seq']<0:raise ValueError()
         for value in settings.values():
             if type(value) not in (str,int,float,bool) or (isinstance(value,str) and len(value)>48):raise ValueError()
             if isinstance(value,float) and not __import__('math').isfinite(value):raise ValueError()
+        if 'partner_revision' in settings and (type(settings['partner_revision']) is not int or settings['partner_revision'] < -1):raise ValueError()
         previous=self.reports.get(device)
         if previous and previous['boot']==data['boot'] and data['seq']<=previous['seq']:raise ValueError()
         ack=data.get('ack')
@@ -96,7 +97,7 @@ class DeviceCommands:
         return {'devices':result,'command_history':[dict(v) for v in list(self.history.values())[-30:]]}
 
 
-def add_routes(app, token, get_state, actions, notifications, calendar, commands):
+def add_routes(app, token, get_state, actions, notifications, calendar, commands, partner=None):
     if not isinstance(token, str) or len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise ValueError('ADMIN_TOKEN must be at least 32 ASCII characters')
     async def page(request):
@@ -115,10 +116,15 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             return web.json_response(await get_state(request))
         if request.content_type != 'application/json':
             return web.json_response({'error': 'invalid_request'}, status=400)
+        data = None
         try:
             data = await request.clone(client_max_size=8192).json()
             if not isinstance(data, dict): raise ValueError()
             action = request.match_info['action']
+            if action == 'device' and partner and data.get('device') == 'broker' and data.get('action') == 'partner_settings' and set(data) == {'device', 'action', 'value'}:
+                result = partner.save(data['value'])
+                partner.apply_speed_dial(actions)
+                return web.json_response({'status': 'saved', 'revision': result['revision']})
             if action == 'device' and set(data) <= {'device', 'action', 'value'}:
                 return web.json_response(commands.submit(data['device'], data['action'], data.get('value')), status=202)
             if action == 'notify':
@@ -140,6 +146,8 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             from .actions import ActionError
             if isinstance(error, ActionError):
                 return web.json_response({'error': error.code, 'message': error.message}, status=error.http_status)
+            if isinstance(error, ValueError) and isinstance(data, dict) and data.get('device') == 'broker' and data.get('action') == 'partner_settings':
+                return web.json_response({'error': 'invalid_partner_settings', 'message': str(error)}, status=400)
             return web.json_response({'error': 'request_failed', 'message': 'Check the setting or connection and try again.'}, status=400)
 
     app.router.add_get('/admin', page)

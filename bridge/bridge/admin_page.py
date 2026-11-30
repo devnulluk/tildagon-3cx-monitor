@@ -47,3 +47,8 @@ for(const [action,label,min,max] of [['focus_minutes','Work session (minutes)',5
  const wrap=node('label',label),input=document.createElement('input');input.type='number';input.min=min;input.max=max;input.disabled=true;input.dataset.device='spaceagon';input.dataset.action=action;input.setAttribute('aria-label',label);const apply=node('button','Apply '+label);apply.type='button';apply.onclick=()=>device('spaceagon',action,Number(input.value));const actual=node('output','Waiting for device');actual.style.display='block';wrap.append(input,actual,apply);$('focusTimes').append(wrap);
 }
 </script></html>'''
+
+from .partner_page import SECTION as PARTNER_SECTION, SCRIPT as PARTNER_SCRIPT
+PAGE = PAGE.replace('<article class=wide><div class=eyebrow>INCOMING SIGNAL', PARTNER_SECTION+'<article class=wide><div class=eyebrow>INCOMING SIGNAL')
+PAGE = PAGE.replace('syncDevices(state);', 'syncDevices(state);syncPartner(state);')
+PAGE = PAGE.replace('</script></html>', PARTNER_SCRIPT+'</script></html>')

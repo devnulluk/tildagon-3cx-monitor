@@ -11,6 +11,9 @@ enum class Cue { Silent, Direct, Internal, Queue, Group, Priority, Partner, Info
 struct Call {
   std::string id, state, name, number, route, kind, logoId;
   bool priority=false, partner=false, incoming=false;
+  bool partnerDisplay=true;
+  Cue partnerCue=Cue::Partner;
+  int partnerVolume=-1;
 };
 struct Notice {
   std::string id,title,body,type;
@@ -33,12 +36,14 @@ struct Snapshot {
   std::string commandId,commandAction;
   int commandValue=0;
   int64_t commandExpires=0;
+  int partnerRevision=-1;
 };
 struct Presentation {
   View view=View::Offline; Cue cue=Cue::Silent;
   std::string id,title,subtitle,body,kind;
   uint32_t seconds=0; int progress=-1;
   bool priority=false,partner=false;
+  int volumeOverride=-1;
 };
 inline bool active(const Call& c) {
   return c.state=="ringing"||c.state=="dialing"||c.state=="connected"||c.state=="busy"||c.state=="hold"||c.state=="held";
@@ -84,7 +89,8 @@ class Engine {
     }
     if(own) {
       p.id="call:"+own->id;p.title=own->name.empty()?own->number:own->name;
-      p.subtitle=own->route;p.kind=own->kind;p.priority=own->priority;p.partner=own->partner;
+      p.subtitle=own->route;p.kind=own->kind;p.priority=own->priority;p.partner=own->partner&&own->partnerDisplay;
+      p.volumeOverride=own->partner?own->partnerVolume:-1;
       const bool ringing=own->incoming&&own->state=="ringing";
       p.view=ringing?View::Ringing:View::Call;
       p.body=ringing?"INCOMING":own->state=="dialing"?"CALLING":own->state=="hold"||own->state=="held"?"ON HOLD":"CONNECTED";
@@ -92,7 +98,7 @@ class Engine {
         if(connectedId!=own->id){connectedId=own->id;connectedAt=now;}
         p.seconds=uint32_t(now-connectedAt)/1000;
       }
-      if(ringing&&!muted&&silenced!=p.id) p.cue=own->partner?Cue::Partner:own->priority?Cue::Priority:
+      if(ringing&&!muted&&silenced!=p.id) p.cue=own->partner?own->partnerCue:own->priority?Cue::Priority:
         own->kind=="queue"?Cue::Queue:own->kind=="ring_group"?Cue::Group:own->kind=="internal"?Cue::Internal:Cue::Direct;
       return p;
     }

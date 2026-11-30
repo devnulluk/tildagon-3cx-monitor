@@ -18,5 +18,15 @@ int main(){
  j["connected"]=false;auto down=parseState(j,100);assert(!down.live&&down.feedLive&&dashboardSnapshot(down).live);
  j["version"]=2;assert(!parseState(j,100).live);
  JsonDocument missing;assert(!parseState(missing,100).live);
- std::cout<<"Protocol: route fallback, partner matching, weather, expiry and stale/demo rejection checks passed\n";
+ j["version"]=1;j["connected"]=true;j["age_seconds"]=0;
+ auto profile=j["partner_profile"].to<JsonObject>();profile["revision"]=2;profile["name"]="Partner";profile["surname"]="Example";
+ profile["animation"]="standard";profile["ringtone"]="silent";profile["volume"]=18;j["own"]["calls"][0]["partner"]=true;
+ s=parseState(j,100);assert(s.partnerRevision==2&&s.calls[0].partner&&!s.calls[0].partnerDisplay);
+ Engine partnerEngine;partnerEngine.accept(s);auto display=partnerEngine.present(200);
+ assert(display.view==View::Ringing&&display.cue==Cue::Silent&&!display.partner&&display.volumeOverride==18&&display.title=="Partner Example");
+ profile["animation"]="bunny";profile["ringtone"]="priority";
+ s=parseState(j,100);partnerEngine.accept(s);display=partnerEngine.present(200);assert(display.partner&&display.cue==Cue::Priority);
+ j["own"]["calls"][0]["partner"]=false;s=parseState(j,100,"07700900123");assert(!s.calls[0].partner);
+ profile["volume"]=100;j["own"]["calls"][0]["partner"]=true;s=parseState(j,100,"07700900123");assert(s.partnerRevision==-1&&!s.calls[0].partner);
+ std::cout<<"Protocol: routes, partner preferences/revisions, ringtone/volume, weather, expiry and stale/demo checks passed\n";
 }

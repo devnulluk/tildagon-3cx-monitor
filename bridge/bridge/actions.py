@@ -75,6 +75,15 @@ class ActionController:
                 "profile": self._presence["profile"] if fresh else "",
                 "confirmed": fresh, "age_seconds": round(age, 2) if math.isfinite(age) else None}
 
+    def update_partner_speed_dial(self, name, number):
+        if not isinstance(number, str) or not re.fullmatch(r'\+?[0-9]{2,16}', number):
+            raise ValueError('Invalid partner speed dial')
+        previous = self._speed_dials.get('kz')
+        self._speed_dials['kz'] = {'id': 'kz', 'label': name, 'number': number}
+        if previous and previous['number'] != number:
+            # A stale confirmation must not silently call a newly edited target.
+            self.session_id = secrets.token_hex(16)
+
     def _has_dnd_provider(self):
         return bool(self.presence_provider is not None
                     and callable(getattr(self.presence_provider, "get_presence", None))

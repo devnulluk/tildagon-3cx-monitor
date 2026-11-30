@@ -8,6 +8,16 @@ inline Snapshot parseState(JsonDocument& j,uint32_t now,const std::string& partn
   s.feedLive=j["own"].is<JsonObject>()&&j["team"].is<JsonArray>()&&j["version"]==1&&!j["demo"].as<bool>();
   s.live=s.feedLive&&j["connected"]==true&&std::isfinite(age)&&age>=0&&age<5;
   s.sourceAgeMs=uint32_t(std::min(99999.0,std::max(0.0,age))*1000);
+  JsonObject profile=j["partner_profile"].as<JsonObject>();
+  const bool profilePresent=!profile.isNull();
+  const std::string animation=profile["animation"]|"",ringtone=profile["ringtone"]|"";
+  const int partnerVolume=profile["volume"]|-99;
+  const bool profileValid=profilePresent&&profile["revision"].is<int>()&&profile["revision"].as<int>()>=0
+    &&profile["name"].is<const char*>()&&profile["surname"].is<const char*>()
+    &&(animation=="bunny"||animation=="hearts"||animation=="standard")
+    &&(ringtone=="partner"||ringtone=="priority"||ringtone=="direct"||ringtone=="silent")
+    &&profile["volume"].is<int>()&&partnerVolume>=-1&&partnerVolume<=75;
+  if(profileValid)s.partnerRevision=profile["revision"].as<int>();
   for(JsonObject c:j["own"]["calls"].as<JsonArray>()) {
     if(s.calls.size()>=8)break;
     Call v;v.id=ascii(c["id"]|"",64);if(v.id.empty())continue;
@@ -17,8 +27,13 @@ inline Snapshot parseState(JsonDocument& j,uint32_t now,const std::string& partn
     for(const char *field:{"queue_name","queue_number","ring_group_name","ring_group_number","ddi_name","ddi"}) {
       std::string route=ascii(c[field]|"",60);if(!route.empty()){v.route=route;break;}
     }
-    v.partner=!partnerNumber.empty()&&normalize(v.number)==normalize(partnerNumber.c_str());
-    if(v.partner){v.name=partnerName.c_str();if(!partnerSurname.empty())v.route=partnerSurname.c_str();}
+    v.partner=profilePresent?(profileValid&&c["partner"]==true):!partnerNumber.empty()&&normalize(v.number)==normalize(partnerNumber.c_str());
+    if(v.partner&&profileValid){
+      v.partnerDisplay=animation!="standard";v.partnerVolume=partnerVolume;
+      v.partnerCue=ringtone=="silent"?Cue::Silent:ringtone=="priority"?Cue::Priority:ringtone=="direct"?Cue::Direct:Cue::Partner;
+      v.name=ascii(profile["name"]|"Partner",40);std::string surname=ascii(profile["surname"]|"",60);
+      if(!surname.empty()){if(v.partnerDisplay)v.route=surname;else v.name+=" "+surname;}
+    }else if(v.partner){v.name=partnerName.c_str();if(!partnerSurname.empty())v.route=partnerSurname.c_str();}
     s.calls.push_back(v);
   }
   for(JsonObject n:j["notifications"].as<JsonArray>()) {

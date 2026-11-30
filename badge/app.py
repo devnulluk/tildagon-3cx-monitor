@@ -31,7 +31,7 @@ from .clock_assets import ClockAssetStore
 from .astronomy import sky_snapshot
 from .astro_faces import draw_astro_face
 from .matrix import MatrixDisplay
-from .love import partner_call, partner_active, draw_love, draw_bunny
+from .love import partner_call, partner_active, draw_love, draw_bunny, observe_profile, partner_led
 from .notifications import NotificationInbox, draw_notification, led_frame as notification_leds, urgent_eeh_colour
 from .space_inputs import SpaceInputs
 from .showcase import Showcase, snapshot as showcase_snapshot, demo_config as showcase_config
@@ -412,6 +412,8 @@ class ThreeCXMonitor(app.App):
             self.matrix.away_snake(self.clock_ms)
             return
         frame = self.controller.led_frame(self._now())
+        custom_partner_led = partner_led(self.controller.payload, self.controller.live(self.clock_ms), self.config, self.clock_ms, self.demo_mode)
+        if custom_partner_led is not None:frame = [custom_partner_led] * 12
         notification = self._notification_effect(self.clock_ms)
         focus_active=(self.focus.active and focus_quiet(self.controller.payload,self.controller.live(self.clock_ms))
                       and not notification and self.showcase is None and not self.demo_mode)
@@ -432,13 +434,14 @@ class ThreeCXMonitor(app.App):
         payload, live = self._status_payload(), self.controller.live(self.clock_ms)
         partner = partner_active(payload, live, self.config, self.demo_mode)
         own_rgb = own_colour(payload, live, self.clock_ms, self.controller.eeh_brightness)
+        if custom_partner_led is not None:own_rgb = custom_partner_led
         if urgent:
             own_rgb = urgent_eeh_colour(self.clock_ms - self._notification_entered)
             partner = False
         if self.showcase is not None:
             ceiling = int(255 * self.controller.eeh_brightness)
             own_rgb = tuple(min(channel, ceiling) for channel in own_rgb)
-        self.expansions.write_own_status(own_rgb, now_ms=self.clock_ms, heartbeat=partner)
+        self.expansions.write_own_status(own_rgb, now_ms=self.clock_ms, heartbeat=partner and custom_partner_led is None)
         weather, fresh, elapsed = self._weather(self.clock_ms)
         matrix_partner = partner
         own = payload.get('own') if isinstance(payload, dict) else None
@@ -448,6 +451,9 @@ class ThreeCXMonitor(app.App):
                             and call.get('state') == 'ringing'), None)
             if ringing is not None:
                 matrix_partner = live and partner_call(ringing, self.config, self.demo_mode)
+        matrix_partner_call = matrix_partner
+        partner_matrix = self.config.get('partner_matrix','heart')
+        if partner_matrix != 'heart':matrix_partner = False
         if live and isinstance(calls, list) and any(isinstance(call, dict) and call.get('state') in ('connected','hold','held','busy') for call in calls):
             payload=dict(payload)
             own=dict(own)
@@ -460,7 +466,9 @@ class ThreeCXMonitor(app.App):
                 and (candidate.get('priority')==5 or (live and not active_own))):
             payload=dict(payload)
             payload['_matrix_notification']=candidate
-        if focus_active:
+        if matrix_partner_call and partner_matrix == 'off' and not urgent:
+            self.matrix.blank(self.clock_ms)
+        elif focus_active:
             self.matrix.focus_rain(self.focus.progress(self.clock_ms),self.clock_ms,self.focus.paused_at is not None)
         else:
             self.matrix.update(payload, live, self.clock_ms, page=self.idle_pages.page(self.clock_ms),
@@ -810,17 +818,19 @@ class ThreeCXMonitor(app.App):
         return False
 
     def _device_report(self):
-        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.27.5',
+        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.28.0',
                 'ack':self._remote_ack,'settings':{
                 'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
                 'matrix_brightness':round(self.matrix.call_brightness*100),'focus_brightness':round(self.matrix.focus_brightness*100),
                 'focus_direction':self.matrix.focus_direction,'theme':self.themes.selection,'clock':self.clock_style,
                 'focus_minutes':self.focus.minutes,'break_minutes':self.focus.break_minutes,'long_break_minutes':self.focus.long_break_minutes,
                 'long_break_every':self.focus.long_break_every,'focus_phase':self.focus.phase,'focus_paused':self.focus.paused_at is not None,
-                'focus_remaining':self.focus.remaining(self.clock_ms),'frame_counter':self._frame_counter}}
+                'focus_remaining':self.focus.remaining(self.clock_ms),'frame_counter':self._frame_counter,
+                'partner_revision':self.config.get('_partner_revision',-1)}}
 
     def _observe_remote_controls(self,payload,now):
         if self.demo_mode or self.showcase is not None or not self.controller.live(now):return
+        observe_profile(self.config,payload)
         command=((payload or {}).get('device_commands') or {}).get('spaceagon')
         if not isinstance(command,dict) or not command.get('id') or command['id']==getattr(self,'_remote_command_id',None):return
         self._remote_command_id=command['id']
@@ -1550,10 +1560,12 @@ class ThreeCXMonitor(app.App):
                  if elapsed is not None and elapsed >= 3600 else
                  '%02d:%02d' % (elapsed // 60, elapsed % 60) if elapsed is not None else '')
         beloved = partner_call(call, self.config, self.demo_mode)
-        if beloved:
+        if beloved and self.config.get('partner_animation','bunny') != 'standard':
             self._text(ctx, str(self.config.get("partner_name") or "Partner"), -76, 38, 182)
             self._text(ctx, str(self.config.get("partner_surname") or ""), -40, 24, 194)
-            if timer:
+            if self.config.get('partner_animation','bunny') == 'hearts':
+                draw_love(ctx,self.clock_ms)
+            elif timer:
                 ctx.save()
                 ctx.translate(0, -6)
                 ctx.scale(.84, .84)
