@@ -213,3 +213,5 @@ Open **A → Focus orbit → C**, or press keyboard **P**, for a Pomodoro timer 
 [Hello, Universe — scrolling Arecibo message on Waveshare and the matrix](docs/ARECIBO.md), with animated previews and original message data.
 
 [Caller names, company logos and phonebook image uploads](docs/CALLER-LOGOS.md)
+
+[Authentik sign-in for Mission Control and the number book](docs/AUTHENTIK.md)

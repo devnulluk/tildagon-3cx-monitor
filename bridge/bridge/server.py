@@ -281,6 +281,14 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
                                  status=200 if healthy else 503)
 
     app = web.Application(middlewares=[no_store], client_max_size=1024)
+    if not demo:
+        from .oidc import SignIn
+        sign_in = SignIn.from_env()
+        if sign_in:
+            if not os.environ.get('ADMIN_TOKEN'):
+                raise ValueError('OIDC requires Mission Control to be configured')
+            app.middlewares.append(sign_in.middleware(os.environ['ADMIN_TOKEN'], lookup_admin_token))
+            app.cleanup_ctx.append(sign_in.lifetime)
     app.router.add_get("/v1/state", state)
     async def device_report(request):
         if not authorized(request,token):return web.json_response({'error':'unauthorized'},status=401)
