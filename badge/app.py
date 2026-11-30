@@ -809,7 +809,7 @@ class ThreeCXMonitor(app.App):
         return False
 
     def _device_report(self):
-        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.27.2',
+        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.27.3',
                 'ack':self._remote_ack,'settings':{
                 'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
                 'matrix_brightness':round(self.matrix.call_brightness*100),'focus_brightness':round(self.matrix.focus_brightness*100),
@@ -1258,7 +1258,8 @@ class ThreeCXMonitor(app.App):
             self._draw_showcase_footer(ctx)
             ctx.restore()
             return
-        clock_fallback=(self._phone_clock_role() and not live and self.controller.payload is not None and clock_valid())
+        held_team = self.controller.held_team(now)
+        clock_fallback=(self._phone_clock_role() and not live and not held_team and self.controller.payload is not None and clock_valid())
         if (self.focus_open and focus_quiet(self.controller.payload,live) and not notification
                 and not self.menu_open and not self.settings_open and self.showcase is None):
             draw_focus(ctx,self.focus,now)
@@ -1280,6 +1281,9 @@ class ThreeCXMonitor(app.App):
             if (not self.controller.payload.get("connected") or self.controller.source_age_ms+max(0,now-(self.controller.received_ms or 0))>=15000):
                 ctx.rgb(.02,.03,.05).round_rectangle(-50,-114,100,12,4).fill()
                 self._text(ctx,"CALL DATA OFFLINE",-108,8,95,(.7,.5,.18))
+        elif held_team:
+            self._draw_team_overview(ctx)
+            self._text(ctx, "RECONNECTING", -88, 9, 100, (.8,.65,.3))
         elif not self.controller.live(now):
             self._text(ctx, "OFFLINE", -20, 32)
             self._text(ctx, "No live data", 18, 24)
@@ -1589,7 +1593,7 @@ class ThreeCXMonitor(app.App):
         return colours.get(member.get("state"), colours["unknown"])
 
     def _draw_team_overview(self, ctx):
-        team = self.controller.page_team()
+        team = self.controller.held_team(self.clock_ms) or self.controller.page_team()
         positions=((-48,-50),(48,-50),(-52,18),(52,18))
         labels=('F','B','E','C')
         for index, member in enumerate(team[:4]):
@@ -1603,11 +1607,11 @@ class ThreeCXMonitor(app.App):
                 call = calls[0]
                 self._text(ctx,name,y-14,18,61,colour,x=x)
                 if call.get("kind") == "internal":
-                    extension = call.get("peer_extension") or call.get("peer_number") or "?"
-                    self._text(ctx,extension,y+5,20,73,x=x,minimum_size=16)
+                    label = self.controller.team_call_label(member, call, self.clock_ms)
+                    self._text(ctx,label,y+5,20,73,x=x,minimum_size=16)
                     self._text(ctx,call.get('peer_first_name') or '',y+22,12,73,(.7,.75,.8),x=x,minimum_size=10)
                 else:
-                    self._text(ctx,'External',y+10,18,80,x=x)
+                    self._text(ctx,self.controller.team_call_label(member,call,self.clock_ms),y+10,18,80,x=x)
             else:
                 self._text(ctx,name,y+5,34,75,colour,x=x,minimum_size=22)
         speed_card(ctx,0,80,(1,.45,.70),crowned=True)

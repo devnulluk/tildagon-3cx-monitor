@@ -43,6 +43,9 @@ class Controller:
         self.own_view = False
         self.detail_view = False
         self._connected_since = {}
+        self._team_connected_since = {}
+        self._team_snapshot = []
+        self._team_seen_ms = None
         self.eeh_brightness = brightness if eeh_brightness is None else eeh_brightness
         self.ring_brightness = ring_brightness
 
@@ -109,6 +112,37 @@ class Controller:
         if payload.get('connected') and self.source_age_ms < STALE_MS:
             for key in active:
                 self._connected_since.setdefault(key, now_ms)
+
+        if payload.get('connected') and self.source_age_ms < STALE_MS:
+            self._team_snapshot = payload['team']
+            self._team_seen_ms = now_ms
+            active_team = set()
+            for member in payload['team']:
+                for call in member.get('calls') or []:
+                    if not isinstance(call, dict) or call.get('state') not in ('connected','hold','held','busy'):
+                        continue
+                    key = (str(member.get('extension')), str(call.get('id')))
+                    active_team.add(key)
+                    self._team_connected_since.setdefault(key, now_ms)
+            self._team_connected_since = {k:v for k,v in self._team_connected_since.items() if k in active_team}
+
+    def held_team(self, now_ms):
+        """Briefly retain busy tiles during reconnects, without claiming live data."""
+        if (self.payload is None or not self.payload.get('connected') or self.live(now_ms)
+                or self._team_seen_ms is None or now_ms-self._team_seen_ms >= 15000):
+            return []
+        return self._team_snapshot if any(m.get('calls') for m in self._team_snapshot) else []
+
+    def team_call_elapsed(self, member, call, now_ms):
+        key = (str(member.get('extension')), str(call.get('id')))
+        since = self._team_connected_since.get(key)
+        return max(0, int(now_ms-since)//1000) if since is not None else None
+
+    def team_call_label(self, member, call, now_ms):
+        seconds = self.team_call_elapsed(member, call, now_ms)
+        if seconds is not None and (seconds//5)%2:
+            return "%02d:%02d" % (seconds//60, seconds%60)
+        return (call.get('peer_extension') or call.get('peer_number') or '?') if call.get('kind')=='internal' else 'External'
 
     def own_call(self, now_ms):
         if not self.live(now_ms):
