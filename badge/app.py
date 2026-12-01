@@ -132,6 +132,13 @@ class ThreeCXMonitor(app.App):
             except (ImportError, OSError, ValueError):
                 pass
         self.controller = Controller(float(level), ring_brightness=float(ring_level))
+        self.keyboard_brightness=1.0
+        if not self.demo_mode:
+            try:
+                import settings
+                saved=settings.get('threecx_monitor.keyboard_brightness',1.0)
+                if type(saved) in (int,float) and 0<=saved<=1:self.keyboard_brightness=saved
+            except (ImportError,OSError,ValueError):pass
         self.assets = ThemeAssetStore(self.config)
         self.christmas_art = ChristmasPhoto()
         self.clock_art = ClockAssetStore()
@@ -412,6 +419,7 @@ class ThreeCXMonitor(app.App):
                 for index,colour in enumerate(frame):tildagonos.leds[index+1]=colour
                 tildagonos.leds.write();self._last_leds=frame
             self.expansions.write_own_status((0,0,0),now_ms=self.clock_ms,heartbeat=False)
+            self.expansions.write_keyboard_lights(christmas_lights(self.clock_ms,9,min(.02,self.keyboard_brightness)))
             self.matrix.away_snake(self.clock_ms)
             return
         weather, fresh, elapsed = self._weather(self.clock_ms)
@@ -442,6 +450,9 @@ class ThreeCXMonitor(app.App):
                 tildagonos.leds[index + 1] = colour
             tildagonos.leds.write()
             self._last_leds = frame
+        keyboard_frame=(christmas_lights(self.clock_ms//200*200,9,self.keyboard_brightness) if festive
+                        else [tuple(int(v*self.keyboard_brightness) for v in c) for c in frame[:9]])
+        self.expansions.write_keyboard_lights(keyboard_frame)
         payload, live = self._status_payload(), self.controller.live(self.clock_ms)
         partner = partner_active(payload, live, self.config, self.demo_mode)
         own_rgb = own_colour(payload, live, self.clock_ms, self.controller.eeh_brightness)
@@ -511,6 +522,7 @@ class ThreeCXMonitor(app.App):
             import settings
             settings.set("threecx_monitor.eeh_brightness", self.controller.eeh_brightness)
             settings.set("threecx_monitor.ring_brightness", self.controller.ring_brightness)
+            settings.set("threecx_monitor.keyboard_brightness",self.keyboard_brightness)
             settings.set('threecx_monitor.matrix_call_brightness', self.matrix.call_brightness)
             settings.set('threecx_monitor.matrix_focus_direction', self.matrix.focus_direction)
             settings.set('threecx_monitor.matrix_focus_brightness', self.matrix.focus_brightness)
@@ -832,9 +844,9 @@ class ThreeCXMonitor(app.App):
         return False
 
     def _device_report(self):
-        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.28.3',
+        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.28.4',
                 'ack':self._remote_ack,'settings':{
-                'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
+                'keyboard_brightness':round(self.keyboard_brightness*100),'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
                 'matrix_brightness':round(self.matrix.call_brightness*100),'focus_brightness':round(self.matrix.focus_brightness*100),
                 'focus_direction':self.matrix.focus_direction,'theme':self.themes.selection,'clock':self.clock_style,
                 'focus_minutes':self.focus.minutes,'break_minutes':self.focus.break_minutes,'long_break_minutes':self.focus.long_break_minutes,
@@ -850,8 +862,9 @@ class ThreeCXMonitor(app.App):
         self._remote_command_id=command['id']
         self._remote_ack={'id':command['id'],'status':'applied'}
         action,value=command.get('action'),command.get('value')
-        if action in ('ring_brightness','eeh_brightness','matrix_brightness','focus_brightness') and type(value) is int and 0<=value<=100:
-            if action=='ring_brightness':self.controller.ring_brightness=value/100
+        if action in ('keyboard_brightness','ring_brightness','eeh_brightness','matrix_brightness','focus_brightness') and type(value) is int and 0<=value<=100:
+            if action=='keyboard_brightness':self.keyboard_brightness=value/100
+            elif action=='ring_brightness':self.controller.ring_brightness=value/100
             elif action=='eeh_brightness':self.controller.eeh_brightness=value/100
             elif action=='focus_brightness':self.matrix.focus_brightness=value/100
             else:self.matrix.call_brightness=value/100

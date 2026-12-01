@@ -98,6 +98,7 @@ class ExpansionManager:
         self.backend = backend if backend is not None else FirmwareBackend()
         self.keyboard_slots = []
         self.keyboard_present = False
+        self._keyboard_lights = {}
         self.eeh_ready = False
         self.eeh_status = "EEH NOT CONFIGURED"
         self._pixels = None
@@ -185,6 +186,7 @@ class ExpansionManager:
             return
         slots = [slot for slot in keyboard_slots(drivers) if slot in attached]
         if slots != self.keyboard_slots:
+            self._release_keyboard_lights()
             self._keys = []
             self._held.clear()
         self.keyboard_slots = slots
@@ -243,7 +245,48 @@ class ExpansionManager:
                 return False
         return True
 
+    def write_keyboard_lights(self, colours):
+        """Use the initialized Keebdexpansion driver; never reassign its pins."""
+        if self._closed:return False
+        try:drivers,attached,running=self.backend.snapshot()
+        except Exception:return False
+        ready=False
+        for slot in self.keyboard_slots:
+            driver=drivers.get(slot)
+            if slot not in attached or driver is None:continue
+            pixels=getattr(driver,'inner_leds',None)
+            if pixels is None or getattr(pixels,'n',0)!=9:continue
+            owner=getattr(driver,'led_owner',None)
+            if owner not in (None,driver,self.owner):continue
+            if slot not in self._keyboard_lights:
+                self._keyboard_lights[slot]=(driver,owner,getattr(driver,'follow_pattern',True),None)
+            old_driver,old_owner,old_follow,last=self._keyboard_lights[slot]
+            if old_driver is not driver:
+                self._keyboard_lights.pop(slot,None)
+                continue
+            driver.led_owner=self.owner
+            driver.follow_pattern=False
+            frame=tuple(tuple(max(0,min(255,int(v))) for v in c) for c in colours[:9])
+            if len(frame)!=9 or any(len(c)!=3 for c in frame):return False
+            try:
+                if frame!=last:
+                    for i,c in enumerate(frame):pixels[i]=c
+                    pixels.write()
+                    self._keyboard_lights[slot]=(driver,old_owner,old_follow,frame)
+                ready=True
+            except Exception:self._keyboard_lights.pop(slot,None)
+        return ready
+
+    def _release_keyboard_lights(self):
+        try:drivers,attached,running=self.backend.snapshot()
+        except Exception:drivers,attached={},set()
+        for slot,(driver,owner,follow,last) in self._keyboard_lights.items():
+            if slot in attached and drivers.get(slot) is driver and getattr(driver,'led_owner',None) is self.owner:
+                driver.led_owner=owner;driver.follow_pattern=follow
+        self._keyboard_lights={}
+
     def close(self):
+        self._release_keyboard_lights()
         if self._closed:
             return
         try:

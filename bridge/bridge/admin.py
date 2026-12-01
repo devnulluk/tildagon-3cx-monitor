@@ -16,7 +16,7 @@ class DeviceCommands:
     def submit(self, device, action, value=None):
         choices = {
             'waveshare': {'mute', 'unmute', 'silence', 'dismiss', 'page', 'volume', 'priority_volume', 'brightness', 'test', 'demo', 'live'},
-            'spaceagon': {'ring_brightness', 'eeh_brightness', 'matrix_brightness', 'focus_brightness', 'focus_direction', 'focus_minutes', 'break_minutes', 'long_break_minutes', 'long_break_every', 'theme', 'clock', 'focus_start', 'focus_pause', 'focus_reset'},
+            'spaceagon': {'keyboard_brightness', 'ring_brightness', 'eeh_brightness', 'matrix_brightness', 'focus_brightness', 'focus_direction', 'focus_minutes', 'break_minutes', 'long_break_minutes', 'long_break_every', 'theme', 'clock', 'focus_start', 'focus_pause', 'focus_reset'},
         }
         if device not in choices or action not in choices[device]:
             raise ValueError('Unsupported device command')
@@ -25,7 +25,7 @@ class DeviceCommands:
             if type(value) is not int or not low <= value <= high: raise ValueError('Invalid focus duration')
         elif action == 'focus_direction':
             if type(value) is not int or not 0 <= value < 4: raise ValueError('Invalid orientation')
-        elif action in ('volume', 'priority_volume', 'brightness', 'ring_brightness', 'eeh_brightness', 'matrix_brightness', 'focus_brightness'):
+        elif action in ('volume', 'priority_volume', 'brightness', 'keyboard_brightness', 'ring_brightness', 'eeh_brightness', 'matrix_brightness', 'focus_brightness'):
             maximum = 75 if action in ('volume', 'priority_volume') else 100
             minimum = 5 if action == 'brightness' else 0
             if type(value) is not int or not minimum <= value <= maximum:
@@ -60,7 +60,7 @@ class DeviceCommands:
     def report(self,data):
         if not isinstance(data,dict) or set(data)-{'device','boot','seq','settings','ack','version'}:raise ValueError()
         device=data.get('device');settings=data.get('settings')
-        allowed={'spaceagon':{'ring_brightness','eeh_brightness','matrix_brightness','focus_brightness','focus_direction','theme','clock','focus_minutes','break_minutes','long_break_minutes','long_break_every','partner_revision','focus_phase','focus_paused','focus_remaining','frame_counter'},
+        allowed={'spaceagon':{'keyboard_brightness','ring_brightness','eeh_brightness','matrix_brightness','focus_brightness','focus_direction','theme','clock','focus_minutes','break_minutes','long_break_minutes','long_break_every','partner_revision','focus_phase','focus_paused','focus_remaining','frame_counter'},
                  'waveshare':{'volume','priority_volume','brightness','muted','demo','page','frame_counter','presence_enabled','phone_nearby','partner_revision'}}
         if device not in allowed or not isinstance(settings,dict) or set(settings)-allowed[device]:raise ValueError()
         if not isinstance(data.get('boot'),str) or not 1<=len(data['boot'])<=40 or type(data.get('seq')) is not int or data['seq']<0:raise ValueError()

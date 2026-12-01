@@ -200,3 +200,23 @@ class ExpansionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class KeyboardLightTests(ExpansionTests):
+    def test_keyboard_uses_existing_driver_and_releases_owner(self):
+        class LEDs:
+            n=9
+            def __init__(self):self.data=[None]*9;self.writes=0
+            def __setitem__(self,i,c):self.data[i]=c
+            def write(self):self.writes+=1
+        d=keyboard(4);d.inner_leds=LEDs();d.led_owner=None;d.follow_pattern=True
+        self.backend.drivers={4:d};self.backend.attached={4}
+        m=self.manager();frame=[(255,30,0)]*9
+        self.assertTrue(m.write_keyboard_lights(frame))
+        self.assertEqual(d.inner_leds.data,frame);self.assertIs(d.led_owner,m.owner)
+        self.assertFalse(d.follow_pattern);m.write_keyboard_lights(frame)
+        self.assertEqual(d.inner_leds.writes,1)
+        m.close();self.assertIsNone(d.led_owner);self.assertTrue(d.follow_pattern)
+    def test_keyboard_respects_another_led_owner(self):
+        d=keyboard(4);d.inner_leds=types.SimpleNamespace(n=9);d.led_owner=object();d.follow_pattern=True
+        self.backend.drivers={4:d};self.backend.attached={4};m=self.manager()
+        self.assertFalse(m.write_keyboard_lights([(255,0,0)]*9));self.assertTrue(d.follow_pattern)

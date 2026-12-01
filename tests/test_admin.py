@@ -53,3 +53,12 @@ class AdminTests(unittest.IsolatedAsyncioTestCase):
   response=await self.client.get('/admin');text=await response.text()
   self.assertNotIn('a'*40,text)
   self.assertIn('frame-ancestors',response.headers['Content-Security-Policy'])
+
+class KeyboardCommandTests(unittest.TestCase):
+ def test_keyboard_range_and_actual_ack(self):
+  d=DeviceCommands()
+  for bad in (-1,101,True,1.5):
+   with self.assertRaises(ValueError):d.submit('spaceagon','keyboard_brightness',bad)
+  c=d.submit('spaceagon','keyboard_brightness',100)
+  d.report({'device':'spaceagon','boot':'keys','seq':1,'settings':{'keyboard_brightness':100},'ack':{'id':c['id'],'status':'applied'}})
+  self.assertEqual(d.admin_snapshot()['command_history'][0]['status'],'applied')
