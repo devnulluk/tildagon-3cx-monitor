@@ -1,3 +1,4 @@
+import math
 """Fail-closed adapter for Kristian Hentschel's Liteloop matrix hexpansion.
 
 Only the exact CAFE:54E1 / Liteloop header is supported. Its monochrome LEDs
@@ -448,6 +449,29 @@ class MatrixDisplay:
         x,y=self._snake.apple();self._packet[GRID[y*WIDTH+x]+1]=90
         self._last_frame=("away_snake",self._snake.ticks);self.last_mode="away_snake"
         self._goal_pending=True;self._goal_peak=90;self._peak=90
+        return True
+
+    def christmas_lights(self, now_ms):
+        if not self.refresh(now_ms):return False
+        self._clock_ms=now_ms
+        entering=self.last_mode!='christmas'
+        if not entering and (self._goal_pending or now_ms<getattr(self,'_christmas_due',0)):return True
+        if entering:
+            self._reset_text();self._known[:]=self._zero;self._phase=0
+        self._christmas_due=now_ms+350
+        peak=int(max(0,min(1,self.focus_brightness))*255)
+        self._packet[1:]=self._zero
+        # A monochrome fairy-light garland, updated slowly through the normal
+        # bounded I2C writer. No scrolling or full-frame rapid animation.
+        for x in range(WIDTH):
+            y=3+int(2*math.sin(x*.42))
+            for yy in (y,y+1):
+                index=GRID[yy*WIDTH+x]
+                if index>=0:
+                    level=.18 if yy==y else .45+.55*(.5+.5*math.sin(now_ms/1600+x*1.3))
+                    self._packet[index+1]=int(peak*level)
+        self._last_frame=('christmas',now_ms//350);self.last_mode='christmas'
+        self._goal_pending=True;self._goal_peak=peak;self._peak=peak
         return True
 
     def focus_rain(self, progress, now_ms, paused=False):

@@ -39,6 +39,33 @@ inline void backdrop(Arduino_GFX& g,uint32_t now,uint16_t accent) {
   }
   float a=now/18000.f;g.fillCircle(180+cosf(a)*174,180+sinf(a)*174,3,accent);
 }
+inline bool christmas(time_t epoch) {
+  struct tm d={};localtime_r(&epoch,&d);
+  return epoch>=1700000000&&d.tm_mon==11&&d.tm_mday<=26;
+}
+inline void christmasBackdrop(Arduino_GFX& g,uint32_t now,bool trees=true) {
+  g.fillScreen(0x0125);
+  // Evergreen silhouettes, warm ornaments and a slow strand of fairy lights.
+  for(int side=0;trees&&side<2;side++) {
+    int x=side?304:56;
+    g.fillRect(x-3,138,6,33,0x6223);
+    for(int tier=0;tier<3;tier++){int y=64+tier*24,w=16+tier*9;g.fillTriangle(x,y-24,x-w,y+27,x+w,y+27,side?0x1268:0x1a89);}
+    g.fillCircle(x,38,3,SP_GOLD);
+    for(int j=0;j<5;j++)g.fillCircle(x+(j%2?8:-7),76+j*16,2,j%2?SP_GOLD:0xe9a6);
+  }
+  g.drawCircle(180,180,177,0x3268);g.drawCircle(180,180,174,0x6b66);
+  for(int i=0;i<22;i++) {
+    float a=i*6.2831853f/22-1.5708f;
+    uint16_t c=i%3==0?0xf9a6:i%3==1?0x57b3:SP_GOLD;
+    int x=180+int(cosf(a)*172),y=180+int(sinf(a)*172);
+    g.fillCircle(x,y,3,c);g.fillCircle(x-1,y-1,1,SP_WHITE);
+  }
+  for(int i=0;i<24;i++) {
+    int x=(i*83+19)%354+3,y=(i*61+int(now/(100+i*4)))%354+3;
+    // Keep snow at the edges, outside the main information column.
+    if(x<65||x>295||y<35||y>325)g.fillCircle(x,y,i%7==0?1:0,0xbef7);
+  }
+}
 inline void heart(Arduino_GFX& g,int x,int y,uint16_t c,int r=14) {
   g.fillCircle(x-r/2,y,r,c);g.fillCircle(x+r/2,y,r,c);
   g.fillTriangle(x-r*3/2,y,x+r*3/2,y,x,y+r*2,c);
@@ -91,7 +118,7 @@ inline void renderArecibo(Arduino_GFX& g,uint32_t now){
   label(g,section,309,1,SP_WHITE,240);label(g,"1,679 BITS / M13",332,1,SP_DIM,200);
 }
 inline void renderCalendar(Arduino_GFX& g,const Snapshot& s,time_t epoch){
-  label(g,"MISSION SCHEDULE",48,1,SP_CYAN,245);
+
   struct tm local={};localtime_r(&epoch,&local);char date[32];strftime(date,sizeof date,"%a %d %B",&local);
   label(g,date,75,2,SP_WHITE,250);
   // Calendar-day arithmetic keeps the strip correct across UK daylight saving changes.
@@ -102,7 +129,7 @@ inline void renderCalendar(Arduino_GFX& g,const Snapshot& s,time_t epoch){
     char b[8];strftime(b,sizeof b,"%a",&d);g.setFont(&FreeSans9pt7b);g.setTextSize(1);g.setTextColor(i?SP_DIM:SP_CYAN);g.setCursor(x-14,105);g.print(b);
     snprintf(b,sizeof b,"%d",d.tm_mday);g.setCursor(x-10,126);g.print(b);
   }
-  if(!s.calendarAvailable){label(g,"Calendar unavailable",205,2,SP_DIM,280);label(g,"Waiting for Outlook sync",237,1,SP_CYAN,275);return;}
+  if(!s.calendarAvailable){label(g,"Calendar unavailable",205,2,SP_DIM,280);label(g,"Waiting for calendar sync",237,1,SP_CYAN,275);return;}
   int row=0;
   for(const auto& e:s.calendar){
     if(e.end<=epoch)continue;if(row>=3)break;
@@ -115,11 +142,12 @@ inline void renderCalendar(Arduino_GFX& g,const Snapshot& s,time_t epoch){
     label(g,when,y+17,1,c,245);label(g,e.title,y+40,2,SP_WHITE,246);row++;
   }
   if(!row)label(g,"Clear skies ahead",215,2,SP_WHITE,280);
-  label(g,"OUTLOOK / NEXT 7 DAYS",329,1,SP_DIM,230);
+
 }
 inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32_t now,int page,bool configured,const std::string& ip,bool muted,bool demo) {
   uint16_t accent=p.partner?SP_PINK:p.priority?0xf986:p.kind=="ring_group"?0xab7f:p.kind=="internal"?SP_GOLD:SP_CYAN;
-  backdrop(g,now,accent);
+  if(p.view==View::Idle&&christmas(time(nullptr)))christmasBackdrop(g,now,!(s.calendarEnabled&&page==dashboardPages(time(nullptr))));
+  else backdrop(g,now,accent);
   if(p.view==View::Ringing||p.view==View::Call) {
     label(g,p.partner&&p.view==View::Ringing?"INCOMING TRANSMISSION":p.body,61,1,accent,240);
     if(p.partner) {
@@ -152,18 +180,18 @@ inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32
     }else if(page==4) {
       renderArecibo(g,now);
     }else if(page==0) {
-      label(g,"PLANETARY WEATHER",65,1,SP_CYAN,245);
+
       if(s.weather){g.fillCircle(180,116,23,SP_GOLD);for(int i=0;i<8;i++){float a=i*.785398f;g.drawLine(180+cosf(a)*30,116+sinf(a)*30,180+cosf(a)*40,116+sinf(a)*40,SP_GOLD);}
         char b[20];snprintf(b,sizeof b,"%.0f C",s.temperature);label(g,b,208,3,SP_WHITE);label(g,s.condition,242,2,SP_DIM);label(g,s.rain,289,1,SP_CYAN,280);
       }else {label(g,"Weather unavailable",201,2,SP_DIM);label(g,"No forecast is guessed",242,1,SP_DIM);}
     }else if(page==1) {
-      label(g,"RAIN / OUTLOOK",65,1,SP_CYAN,245);
+
       g.fillCircle(153,132,27,SP_DIM);g.fillCircle(190,118,35,SP_DIM);g.fillCircle(217,139,23,SP_DIM);g.fillRoundRect(127,137,112,24,10,SP_DIM);
       for(int i=0;i<8;i++){int x=131+i*14,y=177+int((now/24+i*17)%58);g.drawLine(x,y,x-5,y+10,SP_CYAN);}
       label(g,s.weather?s.rain:"Forecast unavailable",264,2,SP_CYAN,285);
-      label(g,"NEXT HOUR / FORECAST",302,1,SP_DIM,250);
+
     }else if(page==2) {
-      label(g,"LUNAR OBSERVATORY",65,1,SP_CYAN,245);
+
       if(epoch<1700000000){label(g,"Waiting for time",200,2,SP_DIM);}
       else {
         float phase=fmod((double(epoch)-947182440.0)/2551442.88,1.0);if(phase<0)phase+=1;
@@ -175,10 +203,10 @@ inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32
           if(right>=left)g.drawLine(180+left,162+y,180+right,162+y,0xc638);
         }
         g.drawCircle(180,162,67,SP_DIM);char text[40];snprintf(text,sizeof text,"%.0f%% illuminated",illum*100);label(g,text,271,2,SP_WHITE);
-        label(g,phase<.5f?"WAXING":"WANING",300,1,SP_CYAN);label(g,"APPROXIMATE PHASE",323,1,SP_DIM,220);
+        label(g,phase<.5f?"WAXING":"WANING",300,1,SP_CYAN);
       }
     }else if(page==3) {
-      label(g,"METEOR WATCH",65,1,SP_CYAN,245);
+
       // Calendar activity windows from the existing badge's IMO catalogue.
       struct Shower {const char* name;int start,end;};
       static const Shower showers[]={{"Quadrantids",1228,112},{"Lyrids",414,430},{"Eta Aquariids",419,528},{"S. Delta Aquariids",712,823},{"Perseids",717,824},{"Draconids",1006,1010},{"Orionids",1002,1107},{"S. Taurids",920,1120},{"N. Taurids",1020,1210},{"Leonids",1106,1130},{"Geminids",1204,1220},{"Ursids",1217,1223}};
@@ -189,18 +217,21 @@ inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32
         if(active&&row<3){label(g,shower.name,226+row*28,2,SP_WHITE,285);row++;}}
         if(!row)label(g,"Quiet catalogue window",250,2,SP_DIM,285);
       }
-      label(g,"SEASONAL ACTIVITY",320,1,SP_DIM,240);
+
     }else {
-      label(g,"SPACE ADVENT",65,1,SP_PINK,245);
-      for(int i=0;i<22;i++){float a=i*.48f;int y=115+i*6,x=180+int(sinf(a)*i*2.1f);g.fillCircle(x,y,4,i%2?SP_GOLD:SP_PINK);}
+
+      g.fillRect(174,207,12,20,0x6223);
+      for(int tier=0;tier<4;tier++){int y=105+tier*24,w=22+tier*14;g.fillTriangle(180,y-24,180-w,y+28,180+w,y+28,0x1b8a);}
+      for(int i=0;i<18;i++){int y=115+i*6,w=(y-75)/2;int x=180+int(sinf(i*.95f)*w*.8f);g.fillCircle(x,y,3,i%3==0?0xf9a6:i%3==1?SP_GOLD:SP_WHITE);}
+      g.fillCircle(180,77,5,SP_GOLD);
       if(epoch>=1700000000&&local.tm_mon==11&&local.tm_mday<=24){char b[30];snprintf(b,sizeof b,"DOOR %d",local.tm_mday);label(g,b,278,3,SP_GOLD);}
       else label(g,"RETURNS IN DECEMBER",278,2,SP_GOLD,280);
-      label(g,"A LITTLE DAILY WONDER",317,1,SP_PINK,245);
+
     }
   }
   if(demo)label(g,"DEMO",343,1,SP_GOLD,90);
   else if(muted)label(g,"MUTED",343,1,SP_GOLD,90);
-  else if(p.view==View::Idle&&page!=4)label(g,ip,343,1,SP_DIM,155);
+
 }
 inline void renderWelcome(Arduino_GFX& g,uint32_t now){
   g.fillScreen(SP_NAVY);

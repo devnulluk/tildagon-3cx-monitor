@@ -31,6 +31,7 @@ from .clock_assets import ClockAssetStore
 from .astronomy import sky_snapshot
 from .astro_faces import draw_astro_face
 from .matrix import MatrixDisplay
+from .festive import lights as christmas_lights
 from .love import partner_call, partner_active, draw_love, draw_bunny, observe_profile, partner_led
 from .notifications import NotificationInbox, draw_notification, led_frame as notification_leds, urgent_eeh_colour
 from .space_inputs import SpaceInputs
@@ -411,7 +412,14 @@ class ThreeCXMonitor(app.App):
             self.expansions.write_own_status((0,0,0),now_ms=self.clock_ms,heartbeat=False)
             self.matrix.away_snake(self.clock_ms)
             return
+        weather, fresh, elapsed = self._weather(self.clock_ms)
+        festive = (self.themes.resolve(self._local_weather_time(weather,elapsed),
+                   photo_available=self.assets.photo_available()).get('id') == 'christmas'
+                   and self.controller.live(self.clock_ms) and not self._phone_attention(self.clock_ms)
+                   and not self.notifications.current(self.clock_ms) and not self.focus.active
+                   and self.showcase is None and not self.demo_mode)
         frame = self.controller.led_frame(self._now())
+        if festive:frame = christmas_lights(self.clock_ms,12,self.controller.ring_brightness)
         custom_partner_led = partner_led(self.controller.payload, self.controller.live(self.clock_ms), self.config, self.clock_ms, self.demo_mode)
         if custom_partner_led is not None:frame = [custom_partner_led] * 12
         notification = self._notification_effect(self.clock_ms)
@@ -434,6 +442,7 @@ class ThreeCXMonitor(app.App):
         payload, live = self._status_payload(), self.controller.live(self.clock_ms)
         partner = partner_active(payload, live, self.config, self.demo_mode)
         own_rgb = own_colour(payload, live, self.clock_ms, self.controller.eeh_brightness)
+        if festive:own_rgb = christmas_lights(self.clock_ms,1,self.controller.eeh_brightness)[0]
         if custom_partner_led is not None:own_rgb = custom_partner_led
         if urgent:
             own_rgb = urgent_eeh_colour(self.clock_ms - self._notification_entered)
@@ -468,6 +477,8 @@ class ThreeCXMonitor(app.App):
             payload['_matrix_notification']=candidate
         if matrix_partner_call and partner_matrix == 'off' and not urgent:
             self.matrix.blank(self.clock_ms)
+        elif festive:
+            self.matrix.christmas_lights(self.clock_ms)
         elif focus_active:
             self.matrix.focus_rain(self.focus.progress(self.clock_ms),self.clock_ms,self.focus.paused_at is not None)
         else:
@@ -818,7 +829,7 @@ class ThreeCXMonitor(app.App):
         return False
 
     def _device_report(self):
-        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.28.1',
+        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.28.2',
                 'ack':self._remote_ack,'settings':{
                 'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
                 'matrix_brightness':round(self.matrix.call_brightness*100),'focus_brightness':round(self.matrix.focus_brightness*100),
