@@ -16,10 +16,10 @@ class ChristmasTests(unittest.TestCase):
   closed=Context();self.assertTrue(art.draw(closed,'advent',7,0))
   images=[v for op,v in closed.operations if op=='image']
   self.assertTrue(any(v[0].endswith('/day07.png') for v in images))
-  self.assertEqual([v[3] for v in images if v[0].endswith('/door.png')],[98])
+  self.assertEqual([v[3] for v in images if v[0].endswith('/door.png')],[152])
   moving=Context();art.draw(moving,'advent',7,1700)
   flap=[v[3] for op,v in moving.operations if op=='image' and v[0].endswith('/door.png')]
-  self.assertTrue(0<flap[0]<98)
+  self.assertTrue(0<flap[0]<152)
   opened=Context();art.draw(opened,'advent',7,3000)
   self.assertFalse(any(op=='image' and v[0].endswith('/door.png') for op,v in opened.operations))
  def test_missing_assets_fall_back_without_crashing(self):

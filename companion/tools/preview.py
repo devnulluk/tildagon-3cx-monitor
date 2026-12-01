@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image,ImageDraw
 ap=argparse.ArgumentParser();ap.add_argument('--compiler',default='g++');ap.add_argument('--video',action='store_true');args=ap.parse_args()
 root=Path(__file__).resolve().parents[1];out=root/'docs';out.mkdir(exist_ok=True)
-scenes=['weather','rain','moon','meteors','notification','urgent','advent','offline']
+scenes=['weather','rain','moon','calendar','notification','urgent','advent','offline']
 with tempfile.TemporaryDirectory() as temp:
  t=Path(temp);fonts=t/'Fonts';fonts.mkdir()
  for name in ['FreeSansBold24pt7b.h','FreeSansBold12pt7b.h','FreeSans9pt7b.h']:

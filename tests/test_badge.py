@@ -226,6 +226,8 @@ def app_runtime():
         def pop_keys(self):
             keys, self.keys = self.keys, []
             return keys
+        def write_keyboard_lights(self, colours):
+            return False
         def write_own_status(self, colour, **kwargs):
             self.colours.append(colour)
         def close(self):
@@ -634,6 +636,7 @@ class BadgeAppTests(unittest.TestCase):
             self.assertEqual(settings.set.call_args_list,
                              [unittest.mock.call("threecx_monitor.eeh_brightness", 0.05),
                               unittest.mock.call("threecx_monitor.ring_brightness", 0.15),
+                      unittest.mock.call("threecx_monitor.keyboard_brightness",1.0),
                       unittest.mock.call("threecx_monitor.matrix_call_brightness", 1.0),
                      unittest.mock.call("threecx_monitor.matrix_focus_direction", 0),
                      unittest.mock.call("threecx_monitor.matrix_focus_brightness", .35)])
@@ -653,6 +656,7 @@ class BadgeAppTests(unittest.TestCase):
         self.assertEqual(settings.set.call_args_list,
                          [unittest.mock.call("threecx_monitor.eeh_brightness", 0.04),
                           unittest.mock.call("threecx_monitor.ring_brightness", 0.15),
+                      unittest.mock.call("threecx_monitor.keyboard_brightness",1.0),
                       unittest.mock.call("threecx_monitor.matrix_call_brightness", 1.0),
                      unittest.mock.call("threecx_monitor.matrix_focus_direction", 0),
                      unittest.mock.call("threecx_monitor.matrix_focus_brightness", .35)])
@@ -760,7 +764,7 @@ class BadgeAppTests(unittest.TestCase):
             monitor._open_settings()
             monitor._settings_key("RIGHT")
             monitor._settings_key("ENTER")
-            self.assertEqual(stored, {"threecx_monitor.ring_brightness": 0.16,
+            self.assertEqual(stored, {"threecx_monitor.keyboard_brightness":1.0,"threecx_monitor.ring_brightness": 0.16,
                                       "threecx_monitor.eeh_brightness": 0.03,
                                   "threecx_monitor.matrix_call_brightness": 1.0,
                           "threecx_monitor.matrix_focus_direction": 0,

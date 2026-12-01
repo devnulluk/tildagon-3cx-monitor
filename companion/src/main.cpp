@@ -26,7 +26,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.12.2";
+static constexpr char VERSION[]="0.12.3";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -404,7 +404,7 @@ void loop() {
     if(demo&&!p.priority)p=demoPresentation(now);
     if(phone.view==View::Call||phone.view==View::Ringing)pipeUntil=0;
     setSound(audioPresentation(phone,p));
-    int idlePage=manualPage&&uint32_t(now-manualPageAt)<(page==4?30000u:20000u)?page:dashboardPageAt(time(nullptr),now,s.calendarEnabled);
+    int idlePage=manualPage&&uint32_t(now-manualPageAt)<20000u?page:dashboardPageAt(time(nullptr),now,s.calendarEnabled);
     if(demo&&p.view==View::Idle)idlePage=std::max(0,int(((now-demoSince)/6000)%(2+dashboardPages(time(nullptr),latest.calendarEnabled)))-2);
     bool away=presence.status().enabled&&!presence.allows();
     static uint32_t awaySince=0,welcomeUntil=0;bool welcomeStarted=false;

@@ -13,6 +13,7 @@ class Arduino_GFX {
  const GFXfont* font=nullptr;int cx=0,cy=0;uint16_t colour=0xffff;
  public:
  void pixel(int x,int y,uint16_t c){if(x>=0&&y>=0&&x<360&&y<360&&(x-180)*(x-180)+(y-180)*(y-180)<=180*180)pixels[y*360+x]=c;}
+ void drawPixel(int x,int y,uint16_t c){pixel(x,y,c);}
  void fillScreen(uint16_t c){std::fill(pixels.begin(),pixels.end(),c);}
  void fillCircle(int x,int y,int r,uint16_t c){for(int yy=-r;yy<=r;yy++)for(int xx=-r;xx<=r;xx++)if(xx*xx+yy*yy<=r*r)pixel(x+xx,y+yy,c);}
  void fillEllipse(int x,int y,int rx,int ry,uint16_t c){for(int yy=-ry;yy<=ry;yy++)for(int xx=-rx;xx<=rx;xx++)if(float(xx*xx)/(rx*rx)+float(yy*yy)/(ry*ry)<=1)pixel(x+xx,y+yy,c);}

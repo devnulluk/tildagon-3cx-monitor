@@ -27,14 +27,8 @@ class ChristmasPhoto:
         if not self.image(ctx,'calendar'):return False
         from .theme_art import _text,_panel
         day=day if type(day) is int and 1<=day<=24 else 1
-        # Perforated doors printed on the snowy cardboard village.
-        for i in range(24):
-            x=-78+(i%6)*31;y=-73+(i//6)*37
-            ctx.rgb(.82,.69,.41).round_rectangle(x-13,y-15,26,30,1).stroke()
-            _text(ctx,str(i+1),x,y,12,24,(1,.96,.77),10)
-        # A close-up of today's door occupies the lower half, with the rest of
-        # the calendar still visible behind it. The flap hinges once per visit.
-        x,y,size=-49,-8,98
+        # Today's single large door, centred on the photographic village.
+        x,y,size=-76,-76,152
         _panel(ctx,x-5,y-5,size+10,size+10,(.14,.07,.025),2)
         name='day%02d'%day
         if name not in self.entries:name='santa' if day%2 else 'rabbit'
@@ -47,5 +41,5 @@ class ChristmasPhoto:
             self.image(ctx,'door',x,y,flap,size)
             ctx.rgb(.83,.70,.44).rectangle(x,y,flap,size).stroke()
             if flap>28:_text(ctx,str(day),x+flap/2,y+size/2,30,flap-4,(1,.97,.84),18)
-        _text(ctx,str(day),0,106,14,50,(1,.91,.61),12)
+        if not flap:_text(ctx,str(day),0,-102,17,50,(1,.91,.61),12)
         return True

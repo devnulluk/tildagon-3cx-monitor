@@ -8,6 +8,7 @@
 #include "arecibo.h"
 #include "christmas_pixels.h"
 #include "christmas_days.h"
+#include "christmas_sprites.h"
 
 namespace spaceport {
 constexpr uint16_t SP_NAVY=0x0043, SP_CYAN=0x37df, SP_PINK=0xfb76, SP_GOLD=0xfe4a, SP_WHITE=0xefbf, SP_DIM=0x7452;
@@ -51,32 +52,45 @@ inline void christmasBackdrop(Arduino_GFX& g,uint32_t now,bool trees=true) {
   for(int i=0;i<14;i++){int x=(i*83+19)%354+3,y=(i*61+int(now/(120+i*5)))%354+3;
     if(x<45||x>315)g.fillCircle(x,y,i%7==0?1:0,0xdefb);}
 }
+inline void scaledPhoto(Arduino_GFX& g,const uint16_t* pixels,int source,int x,int y,int w,int h) {
+  uint16_t line[360];
+  for(int row=0;row<h;row++){
+    for(int col=0;col<w;col++)line[col]=pixels[(row*source/h)*source+col*source/w];
+    g.draw16bitRGBBitmap(x,y+row,line,w,1);
+  }
+}
 inline void photoAdvent(Arduino_GFX& g,int day,uint32_t age) {
   day=std::max(1,std::min(24,day));
   g.draw16bitRGBBitmap(0,0,XMAS_CALENDAR,360,360);
-  g.setFont(&FreeSans9pt7b);g.setTextSize(1);
-  for(int i=0;i<24;i++){
-    int x=63+(i%6)*47,y=56+(i/6)*53;
-    g.drawRoundRect(x-20,y-22,40,44,2,0xbcae);
-    char n[4];snprintf(n,sizeof n,"%d",i+1);
-    g.setTextColor(0x2943);g.setCursor(x-8,y+6);g.print(n);
-    g.setTextColor(SP_WHITE);g.setCursor(x-9,y+5);g.print(n);
-  }
-  int x=120,y=174,size=120;
-  g.fillRoundRect(x-7,y-7,size+14,size+14,3,0x3101);
-  g.draw16bitRGBBitmap(x,y,XMAS_DAYS[day-1],size,size);
+  int x=70,y=70,size=220;
+  g.fillRoundRect(x-6,y-6,size+12,size+12,3,0x3101);
+  scaledPhoto(g,XMAS_DAYS[day-1],120,x,y,size,size);
   float t=std::max(0.f,std::min(1.f,(float(age)-650.f)/1900.f));t=t*t*(3-2*t);
   int flap=std::max(0,int(size*cosf(t*1.5707963f)));
   if(flap){
-    uint16_t line[120];
-    for(int row=0;row<size;row++){
-      for(int col=0;col<flap;col++)line[col]=XMAS_DOOR[row*120+col*120/flap];
-      g.draw16bitRGBBitmap(x,y+row,line,flap,1);
-    }
+    scaledPhoto(g,XMAS_DOOR,120,x,y,flap,size);
     g.drawRoundRect(x,y,flap,size,0,SP_GOLD);
-    if(flap>35){char n[4];snprintf(n,sizeof n,"%d",day);g.setFont(&FreeSansBold24pt7b);g.setTextColor(SP_WHITE);g.setCursor(x+flap/2-13,y+75);g.print(n);}
+    if(flap>35){char n[4];snprintf(n,sizeof n,"%d",day);g.setFont(&FreeSansBold24pt7b);g.setTextColor(SP_WHITE);g.setCursor(x+flap/2-13,y+size/2+17);g.print(n);}
+  }else {char n[8];snprintf(n,sizeof n,"%d",day);label(g,n,44,2,SP_WHITE,80);}
+}
+inline void sprite(Arduino_GFX& g,const uint16_t* rgb,const uint8_t* alpha,int w,int h,int x,int y) {
+  for(int row=0;row<h;row++)for(int col=0;col<w;col++)
+    if(alpha[row*w+col]>128)g.drawPixel(x+col,y+row,rgb[row*w+col]);
+}
+inline void realisticMoon(Arduino_GFX& g,float phase,uint32_t age) {
+  float angle=phase*6.2831853f,sx=sinf(angle),sz=-cosf(angle);
+  for(int y=0;y<MOON_H;y++)for(int x=0;x<MOON_W;x++){
+    int i=y*MOON_W+x;if(MOON_A[i]<128)continue;
+    float nx=(x-96)/88.f,ny=(y-96)/88.f,r=nx*nx+ny*ny;
+    float light=nx*sx+sqrtf(std::max(0.f,1-r))*sz;
+    float shade=light>0?.30f+.70f*sqrtf(light):.075f;
+    uint16_t c=MOON_RGB[i];int red=int(((c>>11)&31)*shade),green=int(((c>>5)&63)*shade),blue=int((c&31)*shade);
+    g.drawPixel(84+x,55+y,(red<<11)|(green<<5)|blue);
   }
-  char n[8];snprintf(n,sizeof n,"%d",day);label(g,n,329,2,SP_WHITE,80);
+  float t=(age%18000)/5500.f;
+  if(t<=1.f){int x=-160+int(t*680),y=135-int(14*sinf(t*3.14159f));
+    sprite(g,SLEIGH_RGB,SLEIGH_A,SLEIGH_W,SLEIGH_H,x,y);
+  }
 }
 inline void heart(Arduino_GFX& g,int x,int y,uint16_t c,int r=14) {
   g.fillCircle(x-r/2,y,r,c);g.fillCircle(x+r/2,y,r,c);
@@ -104,12 +118,11 @@ inline void paragraph(Arduino_GFX& g,const std::string& text,int y,uint16_t c=SP
   }
   if(!line.empty())label(g,line,y+row*24,1,c,270);
 }
-inline int dashboardPages(time_t epoch) {struct tm local={};localtime_r(&epoch,&local);return epoch>=1700000000&&local.tm_mon==11&&local.tm_mday<=24?6:5;}
+inline int dashboardPages(time_t epoch) {struct tm local={};localtime_r(&epoch,&local);return epoch>=1700000000&&local.tm_mon==11&&local.tm_mday<=24?4:3;}
 inline int dashboardPages(time_t epoch,bool calendar){return dashboardPages(epoch)+(calendar?1:0);}
 inline int dashboardPageAt(time_t epoch,uint32_t now,bool calendar){
-  int pages=dashboardPages(epoch,calendar);uint32_t offset=now%(pages*15000+15000);
-  for(int i=0;i<pages;i++){uint32_t duration=i==4?30000:15000;if(offset<duration)return i;offset-=duration;}
-  return 0;
+  int pages=dashboardPages(epoch,calendar);
+  return int(now/15000)%pages;
 }
 inline uint16_t areciboColour(int row){return row<5?SP_WHITE:row<11?SP_PINK:row<29?0x87f0:row<45?SP_CYAN:row<58?0xfc6e:row<65?SP_GOLD:0x67fd;}
 inline void renderArecibo(Arduino_GFX& g,uint32_t now){
@@ -130,6 +143,7 @@ inline void renderArecibo(Arduino_GFX& g,uint32_t now){
   label(g,section,309,1,SP_WHITE,240);label(g,"1,679 BITS / M13",332,1,SP_DIM,200);
 }
 inline void renderCalendar(Arduino_GFX& g,const Snapshot& s,time_t epoch){
+  const uint16_t highlight=christmas(epoch)?0xf5ea:SP_CYAN;
 
   struct tm local={};localtime_r(&epoch,&local);char date[32];strftime(date,sizeof date,"%a %d %B",&local);
   label(g,date,75,2,SP_WHITE,250);
@@ -137,11 +151,11 @@ inline void renderCalendar(Arduino_GFX& g,const Snapshot& s,time_t epoch){
   for(int i=0;i<7;i++){
     struct tm day=local;day.tm_hour=12;day.tm_mday+=i;day.tm_isdst=-1;time_t stamp=mktime(&day);
     struct tm d={};localtime_r(&stamp,&d);int x=69+i*37;
-    if(!i)g.fillRoundRect(x-16,89,33,43,8,0x1168);
-    char b[8];strftime(b,sizeof b,"%a",&d);g.setFont(&FreeSans9pt7b);g.setTextSize(1);g.setTextColor(i?SP_DIM:SP_CYAN);g.setCursor(x-14,105);g.print(b);
+    if(!i)g.fillRoundRect(x-16,89,33,43,8,christmas(epoch)?0x5143:0x1168);
+    char b[8];strftime(b,sizeof b,"%a",&d);g.setFont(&FreeSans9pt7b);g.setTextSize(1);g.setTextColor(i?SP_DIM:highlight);g.setCursor(x-14,105);g.print(b);
     snprintf(b,sizeof b,"%d",d.tm_mday);g.setCursor(x-10,126);g.print(b);
   }
-  if(!s.calendarAvailable){label(g,"Calendar unavailable",205,2,SP_DIM,280);label(g,"Waiting for calendar sync",237,1,SP_CYAN,275);return;}
+  if(!s.calendarAvailable){label(g,"Calendar unavailable",205,2,SP_DIM,280);label(g,"Waiting for calendar sync",237,1,highlight,275);return;}
   int row=0;
   for(const auto& e:s.calendar){
     if(e.end<=epoch)continue;if(row>=3)break;
@@ -149,7 +163,7 @@ inline void renderCalendar(Arduino_GFX& g,const Snapshot& s,time_t epoch){
     char when[56];
     if(e.allDay)strftime(when,sizeof when,"%a %d / All day",&a);
     else {char begin[24],finish[12];strftime(begin,sizeof begin,"%a %d / %H:%M",&a);strftime(finish,sizeof finish,"%H:%M",&b);snprintf(when,sizeof when,"%s - %s",begin,finish);}
-    int y=144+row*56;uint16_t c=e.start<=epoch?SP_GOLD:SP_CYAN;
+    int y=144+row*56;uint16_t c=e.start<=epoch?SP_GOLD:highlight;
     g.fillRoundRect(46,y,268,51,10,0x0123);
     g.drawRoundRect(46,y,268,51,10,SP_DIM);g.fillRoundRect(47,y+7,3,35,1,c);
     label(g,when,y+17,1,c,245);label(g,e.title,y+40,2,SP_WHITE,246);row++;
@@ -193,50 +207,33 @@ inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32
     time_t epoch=time(nullptr);struct tm local={};localtime_r(&epoch,&local);
     if(s.calendarEnabled&&page==dashboardPages(epoch)) {
       renderCalendar(g,s,epoch);
-    }else if(page==4) {
-      renderArecibo(g,now);
+
     }else if(page==0) {
-      if(christmas(epoch))g.fillRoundRect(64,248,232,57,9,0x0123);
-
-      if(s.weather){g.fillCircle(180,116,23,SP_GOLD);for(int i=0;i<8;i++){float a=i*.785398f;g.drawLine(180+cosf(a)*30,116+sinf(a)*30,180+cosf(a)*40,116+sinf(a)*40,SP_GOLD);}
-        char b[20];snprintf(b,sizeof b,"%.0f C",s.temperature);label(g,b,208,3,SP_WHITE);label(g,s.condition,242,2,SP_DIM);label(g,s.rain,289,1,SP_CYAN,280);
-      }else {label(g,"Weather unavailable",201,2,SP_DIM);label(g,"No forecast is guessed",242,1,SP_DIM);}
+      const uint16_t cream=christmas(epoch)?0xff7a:SP_WHITE,gold=christmas(epoch)?0xf5ec:SP_CYAN;
+      if(s.weather){
+        bool wet=s.condition.find("rain")!=std::string::npos||s.condition.find("Rain")!=std::string::npos||s.condition.find("Drizzle")!=std::string::npos;
+        sprite(g,wet?RAIN_RGB:SUN_RGB,wet?RAIN_A:SUN_A,176,176,92,48);
+        g.fillRoundRect(62,214,236,115,12,0x0123);
+        char b[20];snprintf(b,sizeof b,"%.0f C",s.temperature);label(g,b,260,3,cream);
+        label(g,s.condition,292,2,cream,260);label(g,s.rain,318,1,gold,250);
+      }else label(g,"Weather unavailable",216,2,cream);
     }else if(page==1) {
-      if(christmas(epoch))g.fillRoundRect(48,239,264,48,9,0x0123);
-
-      g.fillCircle(153,132,27,SP_DIM);g.fillCircle(190,118,35,SP_DIM);g.fillCircle(217,139,23,SP_DIM);g.fillRoundRect(127,137,112,24,10,SP_DIM);
-      for(int i=0;i<8;i++){int x=131+i*14,y=177+int((now/24+i*17)%58);g.drawLine(x,y,x-5,y+10,SP_CYAN);}
-      label(g,s.weather?s.rain:"Forecast unavailable",264,2,SP_CYAN,285);
-
+      const uint16_t cream=christmas(epoch)?0xff7a:SP_WHITE,gold=christmas(epoch)?0xf5ec:SP_CYAN;
+      sprite(g,RAIN_RGB,RAIN_A,176,176,92,56);
+      g.fillRoundRect(48,239,264,83,12,0x0123);
+      label(g,s.weather?s.rain:"Forecast unavailable",276,2,cream,245);
+      label(g,"Next hour",307,1,gold,220);
     }else if(page==2) {
-      if(christmas(epoch))g.fillRoundRect(52,247,256,65,9,0x0123);
-
-      if(epoch<1700000000){label(g,"Waiting for time",200,2,SP_DIM);}
+      const uint16_t cream=christmas(epoch)?0xff7a:SP_WHITE,gold=christmas(epoch)?0xf5ec:SP_CYAN;
+      if(epoch<1700000000)label(g,"Waiting for time",200,2,cream);
       else {
         float phase=fmod((double(epoch)-947182440.0)/2551442.88,1.0);if(phase<0)phase+=1;
-        float angle=phase*6.2831853f,illum=(1-cosf(angle))/2;
-        // Sphere illumination: project the terminator per scanline.
-        for(int y=-66;y<=66;y++){int edge=int(sqrtf(66*66-y*y));int term=int(edge*cosf(angle));
-          int left=phase<.5f?term:-edge,right=phase<.5f?edge:-term;
-          g.drawLine(180-edge,162+y,180+edge,162+y,0x18e6);
-          if(right>=left)g.drawLine(180+left,162+y,180+right,162+y,0xc638);
-        }
-        g.drawCircle(180,162,67,SP_DIM);char text[40];snprintf(text,sizeof text,"%.0f%% illuminated",illum*100);label(g,text,271,2,SP_WHITE);
-        label(g,phase<.5f?"WAXING":"WANING",300,1,SP_CYAN);
+        realisticMoon(g,phase,now-pageStarted);
+        float illum=(1-cosf(phase*6.2831853f))/2;
+        g.fillRoundRect(55,252,250,65,12,0x0123);
+        char text[40];snprintf(text,sizeof text,"%.0f%% illuminated",illum*100);label(g,text,278,2,cream);
+        label(g,phase<.5f?"Waxing":"Waning",306,1,gold);
       }
-    }else if(page==3) {
-
-      // Calendar activity windows from the existing badge's IMO catalogue.
-      struct Shower {const char* name;int start,end;};
-      static const Shower showers[]={{"Quadrantids",1228,112},{"Lyrids",414,430},{"Eta Aquariids",419,528},{"S. Delta Aquariids",712,823},{"Perseids",717,824},{"Draconids",1006,1010},{"Orionids",1002,1107},{"S. Taurids",920,1120},{"N. Taurids",1020,1210},{"Leonids",1106,1130},{"Geminids",1204,1220},{"Ursids",1217,1223}};
-      int day=(local.tm_mon+1)*100+local.tm_mday,row=0;
-      for(int i=0;i<5;i++){float t=fmodf(now/1500.f+i*.21f,1.f);int x=270-t*180,y=85+t*95+i*7;g.drawLine(x,y,x+25,y-14,SP_CYAN);}
-      if(epoch<1700000000)label(g,"Waiting for time",242,2,SP_DIM);
-      else {for(const auto& shower:showers){bool active=shower.start>shower.end?(day>=shower.start||day<=shower.end):(day>=shower.start&&day<=shower.end);
-        if(active&&row<3){label(g,shower.name,226+row*28,2,SP_WHITE,285);row++;}}
-        if(!row)label(g,"Quiet catalogue window",250,2,SP_DIM,285);
-      }
-
     }else {
 
       if(epoch>=1700000000&&local.tm_mon==11&&local.tm_mday<=24)photoAdvent(g,local.tm_mday,now-pageStarted);
