@@ -90,7 +90,11 @@ class ShowcaseIntegrationTests(ShowcaseFixtures, unittest.TestCase):
             self.assertIn("METEORS", words)
             self.assertTrue(any(word.startswith("Peak ") for word in words))
         elif feature == "advent":
-            self.assertIn("ADVENT", words)
+            photos=[args[0] for name,args in canvas.operations if name=='image' and args]
+            if photos:
+                self.assertTrue(any(path.endswith('/day14.png') for path in photos))
+                self.assertNotIn('ADVENT',words)
+            else:self.assertIn('ADVENT',words)
             self.assertIn("14", words)
         elif feature == "team":
             self.assertTrue({"A", "S", "J", "P", "245", "Alex", "External"} <= set(words))

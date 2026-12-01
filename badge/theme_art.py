@@ -338,6 +338,17 @@ def _normal_data(ctx, page, theme_id, palette, weather, fresh, local, now, conte
                 # A malformed optional clock must not remove the readable time.
                 pass
         clock, date, weekday = _clock_values(weather, local)
+        if theme_id == 'christmas':
+            # Keep the complete dial in the quiet centre of the photographic wreath.
+            _panel(ctx,-108,-61,216,122,(.012,.055,.032),17)
+            ctx.line_width=1
+            ctx.rgb(.76,.57,.24).round_rectangle(-108,-61,216,122,17).stroke()
+            _text(ctx,'Merry Christmas',0,-39,16,185,(1,.79,.40),13)
+            _text(ctx,clock,0,0,59,205,(1,.96,.81),42)
+            _text(ctx,date,0,38,15,190,(.88,.82,.64),12)
+            for x in (-98,98):
+                _circle(ctx,x,-51,2,(1,.75,.3));_circle(ctx,x,51,2,(1,.75,.3))
+            return
         if theme_id == "retro":
             _retro_clock(ctx, clock, date, weekday, palette, now)
             return

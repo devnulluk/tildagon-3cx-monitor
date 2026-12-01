@@ -33,6 +33,7 @@ struct Snapshot {
   std::string condition,rain;
   bool calendarEnabled=false,calendarAvailable=false;
   std::vector<CalendarEvent> calendar;
+  std::vector<std::string> photoIds;
   std::string commandId,commandAction;
   int commandValue=0;
   int64_t commandExpires=0;

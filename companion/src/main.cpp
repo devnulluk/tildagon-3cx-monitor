@@ -14,6 +14,7 @@
 #include "engine.h"
 #include "panel_init.h"
 #include "ui.h"
+#include "festive_audio.h"
 #include "protocol.h"
 #include "presence.h"
 #include "welcome_call.h"
@@ -26,7 +27,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.12.3";
+static constexpr char VERSION[]="0.13.0";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -59,6 +60,10 @@ class SpaceportCanvas : public Arduino_Canvas {
 };
 SpaceportCanvas screen;
 volatile Cue audioCue=Cue::Silent;
+volatile bool christmasRing=false;
+volatile bool photoCached=false;
+volatile uint32_t photoFrames=0;
+static std::string photoShown;
 volatile uint32_t audioStarted=0;
 volatile bool audioRepeat=false;
 volatile int audioVolume=20;
@@ -95,7 +100,7 @@ static void provision(const String& line) {
   if(j["command"]=="presence_enable"){presence.enable(true);Serial.println("PRESENCE_ENABLED");return;}
   if(j["command"]=="status") {
     JsonDocument result;result["version"]=VERSION;result["wifi_connected"]=WiFi.status()==WL_CONNECTED;result["ip"]=WiFi.localIP().toString();result["display_ready"]=displayReady;result["audio_ready"]=audioReady;result["audio_filesystem"]=audioFsReady;result["audio_nonzero_samples"]=audioNonzeroSamples;result["audio_write_status"]=audioWriteStatus;result["audio_bytes_written"]=audioBytesWritten;result["audio_short_writes"]=audioShortWrites;result["test_tone_active"]=toneUntil&&int32_t(toneUntil-millis())>0;result["clock_ready"]=time(nullptr)>1700000000;
-    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;xSemaphoreGive(stateLock);
+    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;result["photo_cached"]=photoCached;result["photo_frames"]=photoFrames;xSemaphoreGive(stateLock);
     auto ps=presence.status();result["presence_enabled"]=ps.enabled;result["phone_enrolled"]=ps.enrolled;result["phone_nearby"]=ps.nearby(millis());result["pairing"]=presence.pairing();
     Serial.print("SPACEPORT_STATUS ");serializeJson(result,Serial);Serial.println();return;
   }
@@ -149,6 +154,45 @@ static void fetchCallerLogo(HTTPClient& http,WiFiClientSecure& tls,const std::st
  if(ok){xSemaphoreTake(stateLock,portMAX_DELAY);auto old=callerLogo;callerLogo=buffer;callerLogoId=id;if(old)heap_caps_free(old);xSemaphoreGive(stateLock);}
  else {heap_caps_free(buffer);failedLogoId=id;failedLogoAt=millis();}
 }
+static uint16_t* framePhoto=nullptr;
+static std::string framePhotoId;
+static size_t photoIndex(const Snapshot& s,uint32_t now){
+  int pages=dashboardPages(time(nullptr),s.calendarEnabled,true);
+  return s.photoIds.empty()?0:(now/(uint32_t(pages)*15000))%s.photoIds.size();
+}
+static void photoTask(void*){
+  WiFiClientSecure tls;tls.setCACert(ca.c_str());tls.setHandshakeTimeout(4);
+  HTTPClient http;http.setTimeout(2500);http.setConnectTimeout(1500);http.setReuse(false);
+  for(;;){
+    std::string wanted;bool busy=false;
+    xSemaphoreTake(stateLock,portMAX_DELAY);
+    for(const auto& c:latest.calls)if(active(c))busy=true;
+    if(!busy&&!latest.photoIds.empty())wanted=latest.photoIds[photoIndex(latest,millis())];
+    bool cached=wanted==framePhotoId;
+    xSemaphoreGive(stateLock);
+    if(configured&&WiFi.status()==WL_CONNECTED&&!busy&&!wanted.empty()&&!cached&&validLogoId(wanted)){
+      auto buffer=(uint16_t*)heap_caps_malloc(259200,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+      if(buffer){
+        bool ok=false;
+        if(http.begin(tls,origin+"/v1/state?photo="+String(wanted.c_str()))){
+          http.addHeader("Authorization","Bearer "+token);http.addHeader("Accept","application/octet-stream");
+          if(http.GET()==200&&http.getSize()==259200){LogoResponse response((uint8_t*)buffer);ok=http.writeToStream(&response)==259200&&response.used==259200;}
+          http.end();tls.stop();
+        }
+        if(ok){xSemaphoreTake(stateLock,portMAX_DELAY);auto old=framePhoto;framePhoto=buffer;framePhotoId=wanted;photoCached=true;if(old)heap_caps_free(old);xSemaphoreGive(stateLock);}
+        else heap_caps_free(buffer);
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(3000));
+  }
+}
+static bool drawFramePhoto(const Snapshot& s,uint32_t now){
+  if(s.photoIds.empty())return false;
+  xSemaphoreTake(stateLock,portMAX_DELAY);
+  bool ready=framePhoto&&framePhotoId==s.photoIds[photoIndex(s,now)];
+  if(ready){screen.draw16bitRGBBitmap(0,0,framePhoto,360,360);photoFrames++;photoShown=framePhotoId.substr(0,12);}
+  xSemaphoreGive(stateLock);return ready;
+}
 static bool drawCallerLogo(const Presentation& phone,const Snapshot& snapshot){
  const Call* call=nullptr;for(const auto& c:snapshot.calls)if("call:"+c.id==phone.id){call=&c;break;}
  if(!call||!validLogoId(call->logoId))return false;
@@ -192,7 +236,7 @@ static void networkTask(void*) {
           lastReport=millis();JsonDocument report;report["device"]="waveshare";report["boot"]=reportBoot;report["seq"]=++reportSeq;report["version"]=VERSION;
           xSemaphoreTake(stateLock,portMAX_DELAY);
           auto settings=report["settings"].to<JsonObject>();settings["volume"]=volume;settings["priority_volume"]=priorityVolume;settings["brightness"]=brightness;settings["muted"]=permanentMute;settings["demo"]=demo;settings["page"]=page;settings["frame_counter"]=renderCounter;settings["presence_enabled"]=presence.status().enabled;settings["phone_nearby"]=presence.allows();
-          settings["partner_revision"]=latest.partnerRevision;
+          settings["partner_revision"]=latest.partnerRevision;settings["photo_cached"]=photoCached;settings["photo_frames"]=photoFrames;settings["photo_shown"]=photoShown;
           if(!reportedCommand.empty()){report["ack"]["id"]=reportedCommand;report["ack"]["status"]=reportedCommandStatus;}
           xSemaphoreGive(stateLock);String json;serializeJson(report,json);
           if(http.begin(tls,origin+"/v1/state")){http.addHeader("Authorization","Bearer "+token);http.addHeader("Content-Type","application/json");networkReportStatus=http.POST(json);BoundedResponse reply;http.writeToStream(&reply);http.end();}
@@ -219,10 +263,10 @@ static void audioTask(void*) {
   for(;;) {
     if(toneUntil&&int32_t(toneUntil-millis())<=0)toneUntil=0;
     if(pipeUntil&&int32_t(pipeUntil-millis())<=0)pipeUntil=0;
-    Cue cue=audioCue;uint32_t start=audioStarted;
+    Cue cue=audioCue;bool festive=christmasRing;uint32_t start=audioStarted;
     if(start!=previousStart){position=0;previousStart=start;wav.close();wavReady=false;
       static const char* names[]={"","direct","internal","queue","group","priority","partner","info","urgent"};
-      if(fsReady&&cue!=Cue::Silent){wav=LittleFS.open(String("/sounds/")+names[int(cue)]+".wav","r");
+      if(fsReady&&cue!=Cue::Silent&&!festive){wav=LittleFS.open(String("/sounds/")+names[int(cue)]+".wav","r");
         uint8_t h[44];if(wav&&wav.read(h,44)==44&&memcmp(h,"RIFF",4)==0&&memcmp(h+8,"WAVEfmt ",8)==0&&h[16]==16&&h[20]==1&&h[22]==1&&h[24]==0x22&&h[25]==0x56&&h[34]==16&&memcmp(h+36,"data",4)==0)wavReady=true;
       }
     }
@@ -250,6 +294,7 @@ static void audioTask(void*) {
         value=welcomePipe(pipeTime+i/22050.f);
 #endif
       }
+      else if(cue!=Cue::Silent&&festive)value=festiveBell(cue,t,audioRepeat);
       else if(cue!=Cue::Silent&&wavReady) {
         if(size_t(i*2+1)<pcmBytes)value=int16_t(uint16_t(pcm[i*2])|(uint16_t(pcm[i*2+1])<<8))/12000.f;
       } else if(cue!=Cue::Silent&&(audioRepeat||t<.9f)) {
@@ -276,14 +321,15 @@ static void audioTask(void*) {
 static void setSound(const Presentation& p) {
   if(p.view==View::Ringing)toneUntil=0;
   if(p.view==View::Ringing||p.view==View::Call||p.view==View::Notice)pipeUntil=0;
-  static std::string lastId;static Cue last=Cue::Silent;
-  if(!presence.allows()||permanentMute||(demo&&!demoAudio&&!p.priority)) {pipeUntil=0;audioCue=Cue::Silent;last=Cue::Silent;lastId=p.id;return;}
+  static std::string lastId;static Cue last=Cue::Silent;static bool lastFestive=false;
+  bool wantFestive=christmas(time(nullptr))&&p.view==View::Ringing&&p.cue!=Cue::Silent;
+  if(!presence.allows()||permanentMute||(demo&&!demoAudio&&!p.priority)) {pipeUntil=0;audioCue=Cue::Silent;christmasRing=false;lastFestive=false;last=Cue::Silent;lastId=p.id;return;}
   if(p.view==View::Notice&&p.id==lastId&&p.cue==Cue::Silent) {
     if(millis()-audioStarted>900)audioCue=Cue::Silent;
     return;
   }
   const int desiredVolume=p.volumeOverride>=0?std::max(0,std::min(75,p.volumeOverride)):p.priority?priorityVolume:volume;
-  if(p.cue!=last||p.id!=lastId||audioVolume!=desiredVolume) {audioCue=Cue::Silent;audioStarted=millis();audioRepeat=p.view==View::Ringing;
+  if(p.cue!=last||p.id!=lastId||audioVolume!=desiredVolume||wantFestive!=lastFestive) {christmasRing=wantFestive;lastFestive=wantFestive;audioCue=Cue::Silent;audioStarted=millis();audioRepeat=p.view==View::Ringing;
     audioVolume=desiredVolume;audioCue=p.cue;last=p.cue;lastId=p.id;}
 }
 
@@ -323,7 +369,7 @@ static void webSetup() {
     else if(a=="unmute"){permanentMute=false;engine.muted=false;dashboard.muted=false;}
     else if(a=="silence"){toneUntil=0;pipeUntil=0;engine.silence(p);dashboard.silence(p);audioCue=Cue::Silent;}
     else if(a=="dismiss"){dashboard.acknowledge(shown);audioCue=Cue::Silent;}
-    else if(a=="page"){page=(page+1)%dashboardPages(time(nullptr),latest.calendarEnabled);manualPage=true;manualPageAt=millis();}
+    else if(a=="page"){page=(page+1)%dashboardPages(time(nullptr),latest.calendarEnabled,!latest.photoIds.empty());manualPage=true;manualPageAt=millis();}
     else if(a=="volume")volume=constrain(j["value"]|20,0,75);
     else if(a=="priority_volume")priorityVolume=constrain(j["value"]|35,0,75);
     else if(a=="brightness"){brightness=constrain(j["value"]|50,5,100);ledcWrite(0,brightness*255/100);}
@@ -331,7 +377,7 @@ static void webSetup() {
     else if(a=="live"){demo=false;audioCue=Cue::Silent;}
     else if(a=="test_tone"){pipeUntil=0;audioCue=Cue::Silent;audioStarted=millis();audioVolume=35;toneHz=constrain(j["value"]|440,100,2000);toneChannel=constrain(j["channel"]|0,0,3);toneUntil=millis()+60000;}
     else if(a=="stop_tone"){toneUntil=0;pipeUntil=0;audioCue=Cue::Silent;}
-    else if(a=="test"){toneUntil=0;pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;audioCue=Cue::Info;}
+    else if(a=="test"){toneUntil=0;pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=christmas(time(nullptr));audioCue=Cue::Info;}
     else {xSemaphoreGive(stateLock);web.send(400);return;}
     xSemaphoreGive(stateLock);
     prefs.begin("spaceport",false);prefs.putInt("brightness",brightness);prefs.putInt("volume",volume);prefs.putInt("priority",priorityVolume);prefs.putBool("muted",permanentMute);prefs.end();web.send(200,"application/json","{\"ok\":true}");
@@ -339,7 +385,7 @@ static void webSetup() {
 }
 
 static Presentation demoPresentation(uint32_t now) {
-  Presentation p;int step=((now-demoSince)/6000)%(2+dashboardPages(time(nullptr),latest.calendarEnabled));
+  Presentation p;int step=((now-demoSince)/6000)%(2+dashboardPages(time(nullptr),latest.calendarEnabled,!latest.photoIds.empty()));
   if(step<2){p.view=View::Notice;p.priority=step==1;p.id="demo";p.title=step==1?"Storage needs attention":"Backup complete";p.body=step==1?"An example urgent alert. Hold BOOT to clear.":"All files copied successfully.";p.kind=step==1?"failure":"success";p.progress=step==0?73:-1;}
   else p.view=View::Idle;
   return p;
@@ -357,6 +403,7 @@ void setup() {
   WiFi.mode(WIFI_STA);WiFi.setHostname("spaceport");if(configured)WiFi.begin(ssid.c_str(),password.c_str());
   configTzTime("GMT0BST,M3.5.0/1,M10.5.0","pool.ntp.org","time.cloudflare.com");
   xTaskCreatePinnedToCore(networkTask,"network",16384,nullptr,1,nullptr,0);
+  xTaskCreatePinnedToCore(photoTask,"photos",12288,nullptr,1,nullptr,0);
   presence.begin();
   prefs.begin("presence",false);presenceReadKey=prefs.getString("read_key");
   if(presenceReadKey.length()!=64){char key[65];for(int i=0;i<8;i++)snprintf(key+i*8,9,"%08lx",(unsigned long)esp_random());presenceReadKey=key;prefs.putString("read_key",presenceReadKey);}prefs.end();
@@ -376,10 +423,10 @@ void loop() {
     else if(a=="unmute"){permanentMute=false;engine.muted=false;dashboard.muted=false;}
     else if(a=="silence"){engine.silence(engine.present(millis()));dashboard.silence(p);toneUntil=0;pipeUntil=0;audioCue=Cue::Silent;}
     else if(a=="dismiss")dashboard.acknowledge(p);
-    else if(a=="page"){page=(page+1)%dashboardPages(time(nullptr),latest.calendarEnabled);manualPage=true;manualPageAt=millis();}
+    else if(a=="page"){page=(page+1)%dashboardPages(time(nullptr),latest.calendarEnabled,!latest.photoIds.empty());manualPage=true;manualPageAt=millis();}
     else if(a=="demo"){demo=true;demoAudio=false;demoSince=millis();}
     else if(a=="live")demo=false;
-    else if(a=="test"){toneUntil=0;pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;audioCue=Cue::Info;}
+    else if(a=="test"){toneUntil=0;pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=christmas(time(nullptr));audioCue=Cue::Info;}
     prefs.begin("spaceport",false);prefs.putInt("brightness",brightness);prefs.putInt("volume",volume);prefs.putInt("priority",priorityVolume);prefs.putBool("muted",permanentMute);prefs.end();
     reportedCommand=lastRemoteCommand;reportedCommandStatus="applied";
   }
@@ -393,7 +440,7 @@ void loop() {
       if(held>1500&&shown.view==View::Notice)dashboard.acknowledge(shown);
       else if(p.view==View::Ringing||p.view==View::Notice){engine.silence(p);dashboard.silence(p);}
       else if(held>1500){demo=!demo;demoAudio=false;demoSince=now;}
-      else {page=(page+1)%dashboardPages(time(nullptr),latest.calendarEnabled);manualPage=true;manualPageAt=now;}
+      else {page=(page+1)%dashboardPages(time(nullptr),latest.calendarEnabled,!latest.photoIds.empty());manualPage=true;manualPageAt=now;}
       toneUntil=0;pipeUntil=0;audioCue=Cue::Silent;xSemaphoreGive(stateLock);}
   }
   if(demo&&now-demoSince>120000)demo=false;
@@ -404,8 +451,8 @@ void loop() {
     if(demo&&!p.priority)p=demoPresentation(now);
     if(phone.view==View::Call||phone.view==View::Ringing)pipeUntil=0;
     setSound(audioPresentation(phone,p));
-    int idlePage=manualPage&&uint32_t(now-manualPageAt)<20000u?page:dashboardPageAt(time(nullptr),now,s.calendarEnabled);
-    if(demo&&p.view==View::Idle)idlePage=std::max(0,int(((now-demoSince)/6000)%(2+dashboardPages(time(nullptr),latest.calendarEnabled)))-2);
+    int idlePage=manualPage&&uint32_t(now-manualPageAt)<20000u?page:dashboardPageAt(time(nullptr),now,s.calendarEnabled,!s.photoIds.empty());
+    if(demo&&p.view==View::Idle)idlePage=std::max(0,int(((now-demoSince)/6000)%(2+dashboardPages(time(nullptr),latest.calendarEnabled,!latest.photoIds.empty())))-2);
     bool away=presence.status().enabled&&!presence.allows();
     static uint32_t awaySince=0,welcomeUntil=0;bool welcomeStarted=false;
     if(away&&!awaySince)awaySince=now;
@@ -423,6 +470,7 @@ void loop() {
     if(displayReady&&away){screen.fillScreen(0);screen.drawRoundRect(157,130,46,37,7,SP_CYAN);screen.drawCircle(180,127,15,SP_CYAN);screen.fillRect(154,131,52,12,0);screen.drawRoundRect(157,137,46,37,7,SP_CYAN);label(screen,"AWAY",213,3,SP_WHITE);label(screen,"PHONE NOT NEARBY",250,1,SP_CYAN);screen.flush();}
     else if(displayReady&&welcomeUntil&&int32_t(welcomeUntil-now)>0){renderWelcome(screen,now);screen.flush();}
     else if(displayReady&&phone.view==View::Ringing&&(!p.priority||phone.priority)&&drawCallerLogo(phone,s)){screen.flush();}
+    else if(displayReady&&p.view==View::Idle&&!s.photoIds.empty()&&idlePage==dashboardPages(time(nullptr),s.calendarEnabled)&&drawFramePhoto(s,now)){screen.flush();}
     else if(displayReady){render(screen,p,s,now,idlePage,configured,(presence.status().enabled?String(""):WiFi.localIP().toString()).c_str(),permanentMute,demo);screen.flush();}
   }
   delay(2);

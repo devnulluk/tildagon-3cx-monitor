@@ -118,11 +118,65 @@ inline void paragraph(Arduino_GFX& g,const std::string& text,int y,uint16_t c=SP
   }
   if(!line.empty())label(g,line,y+row*24,1,c,270);
 }
-inline int dashboardPages(time_t epoch) {struct tm local={};localtime_r(&epoch,&local);return epoch>=1700000000&&local.tm_mon==11&&local.tm_mday<=24?4:3;}
+inline bool adventActive(time_t epoch){struct tm local={};localtime_r(&epoch,&local);return epoch>=1700000000&&local.tm_mon==11&&local.tm_mday<=24;}
+inline int dashboardPages(time_t epoch) {return 3+(adventActive(epoch)?1:0)+(christmas(epoch)?2:0);}
 inline int dashboardPages(time_t epoch,bool calendar){return dashboardPages(epoch)+(calendar?1:0);}
-inline int dashboardPageAt(time_t epoch,uint32_t now,bool calendar){
-  int pages=dashboardPages(epoch,calendar);
+inline int dashboardPages(time_t epoch,bool calendar,bool photos){return dashboardPages(epoch,calendar)+(photos?1:0);}
+inline int dashboardPageAt(time_t epoch,uint32_t now,bool calendar,bool photos=false){
+  int pages=dashboardPages(epoch,calendar,photos);
   return int(now/15000)%pages;
+}
+inline int sleepsUntilChristmas(time_t epoch){
+  struct tm now={};localtime_r(&epoch,&now);struct tm target=now;
+  if(now.tm_mon==11&&now.tm_mday>25)target.tm_year++;
+  target.tm_mon=11;target.tm_mday=25;target.tm_hour=12;target.tm_min=target.tm_sec=0;target.tm_isdst=-1;
+  now.tm_hour=12;now.tm_min=now.tm_sec=0;now.tm_isdst=-1;
+  return std::max(0,int(difftime(mktime(&target),mktime(&now))/86400.+.5));
+}
+inline void christmasCountdown(Arduino_GFX& g,time_t epoch){
+  int sleeps=sleepsUntilChristmas(epoch);char n[12];snprintf(n,sizeof n,"%d",sleeps);
+  if(sleeps){g.fillRoundRect(105,100,150,89,15,0x0123);label(g,n,164,3,SP_GOLD,140);label(g,"sleeps until",216,2,0xff7a,230);}
+  else {label(g,"Merry",125,2,0xff7a,230);heart(g,180,173,0xd9a5,22);}
+  label(g,"Christmas",267,3,0xff7a,275);
+}
+inline void christmasQuote(Arduino_GFX& g,time_t epoch){
+  static const char* quotes[]={
+    "Kindness is the brightest light on any tree.",
+    "The best Christmas sparkle is a familiar face at the door.",
+    "Leave room for wonder, and perhaps another mince pie.",
+    "A little warmth shared makes the whole winter brighter.",
+    "Some gifts arrive wrapped in a hug.",
+    "Make a little magic for someone today.",
+    "Home is where the Christmas kettle is already on.",
+    "The smallest kindness can light the longest night.",
+    "Give your time. It is the gift nobody can buy.",
+    "A quiet moment together is a Christmas treasure.",
+    "Follow the fairy lights back to what matters.",
+    "There is always room for one more at a kind table.",
+    "Joy grows when you share it.",
+    "Let the world wait while you make a memory.",
+    "The best part of Christmas is who you share it with.",
+    "Wrap the day in kindness.",
+    "Find a little wonder in the ordinary today.",
+    "A warm welcome is a wonderful present.",
+    "Keep a little Christmas in the way you treat people.",
+    "Big joy often arrives in tiny parcels.",
+    "Love is the light that never needs new batteries.",
+    "Slow down. The lovely moments are happening now.",
+    "The magic is in making someone feel remembered.",
+    "One more sleep. One more chance to spread a little joy.",
+    "May your day be full of familiar voices and happy hearts.",
+    "The wrapping comes off. The love stays.",
+    "Gather the memories. They last longer than the glitter.",
+    "A little peace is a very fine Christmas gift.",
+    "Let gratitude be the last light you turn out.",
+    "There is still time for a little festive kindness.",
+    "Carry the warmth into the new year."
+  };
+  struct tm local={};localtime_r(&epoch,&local);
+  g.fillRoundRect(38,104,284,153,14,0x0123);
+  label(g,"\"",112,3,SP_GOLD,60);
+  paragraph(g,quotes[std::max(0,std::min(30,local.tm_mday-1))],153,0xff7a);
 }
 inline uint16_t areciboColour(int row){return row<5?SP_WHITE:row<11?SP_PINK:row<29?0x87f0:row<45?SP_CYAN:row<58?0xfc6e:row<65?SP_GOLD:0x67fd;}
 inline void renderArecibo(Arduino_GFX& g,uint32_t now){
@@ -234,10 +288,14 @@ inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32
         char text[40];snprintf(text,sizeof text,"%.0f%% illuminated",illum*100);label(g,text,278,2,cream);
         label(g,phase<.5f?"Waxing":"Waning",306,1,gold);
       }
+    }else if(adventActive(epoch)&&page==3){
+      photoAdvent(g,local.tm_mday,now-pageStarted);
+    }else if(christmas(epoch)&&page==3+(adventActive(epoch)?1:0)){
+      christmasCountdown(g,epoch);
+    }else if(christmas(epoch)&&page==4+(adventActive(epoch)?1:0)){
+      christmasQuote(g,epoch);
     }else {
-
-      if(epoch>=1700000000&&local.tm_mon==11&&local.tm_mday<=24)photoAdvent(g,local.tm_mday,now-pageStarted);
-      else label(g,"Returns in December",200,2,SP_GOLD,280);
+      label(g,"Photo frame",190,2,SP_GOLD,240);
 
     }
   }

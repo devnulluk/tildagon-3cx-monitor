@@ -4,7 +4,7 @@ A full-colour desk companion for a 3CX phone system, built for Spaceagon and com
 
 ![Animated theme selection, official simulator with synthetic data](docs/gallery/themes.gif)
 
-[Photographic Christmas and animated Advent](docs/CHRISTMAS.md) � [Theme gallery and authoring guide](THEMES.md) · [Clock gallery](CLOCKS.md) · [On-device showcase](docs/SHOWCASE.md) · [Setup](docs/SETUP.md) · [Notifications](docs/NOTIFICATIONS.md) · [Spaceagon controls](docs/SPACEAGON.md) · [Astronomy sources and accuracy](docs/ASTRONOMY.md)
+[Photos, Christmas clocks and bells](docs/PHOTO-FRAME.md) · [Photographic Christmas and animated Advent](docs/CHRISTMAS.md) · [Theme gallery and authoring guide](THEMES.md) Â· [Clock gallery](CLOCKS.md) Â· [On-device showcase](docs/SHOWCASE.md) Â· [Setup](docs/SETUP.md) Â· [Notifications](docs/NOTIFICATIONS.md) Â· [Spaceagon controls](docs/SPACEAGON.md) Â· [Astronomy sources and accuracy](docs/ASTRONOMY.md)
 
 ![Theme examples](docs/gallery/themes-contact-sheet.png)
 
@@ -38,8 +38,8 @@ F/B or arrows move; C/Enter selects; A/Escape returns. Incoming calls retain
 display precedence. [Menu preview](docs/gallery/royal-menu.png).
 
 Notifications also scroll their title, progress and message on the native matrix.
-[Watch the simulator animation](docs/gallery/matrix-notifications.gif) ·
-[Video](docs/gallery/matrix-notifications.mp4) · [Matrix guide](docs/MATRIX.md).
+[Watch the simulator animation](docs/gallery/matrix-notifications.gif) Â·
+[Video](docs/gallery/matrix-notifications.mp4) Â· [Matrix guide](docs/MATRIX.md).
 
 ## Urgent notifications
 
@@ -59,7 +59,7 @@ complications have been rearranged to keep the enlarged readout clear.
 
 ![Outgoing call and matrix timer, official simulator with synthetic data](docs/gallery/own-calls.gif)
 
-[Watch the20-second demonstration](docs/gallery/own-calls.mp4) · [Matrix protocol and controls](docs/MATRIX.md)
+[Watch the20-second demonstration](docs/gallery/own-calls.mp4) Â· [Matrix protocol and controls](docs/MATRIX.md)
 
 Ringing callers now use the Lite Loop CH32V006's built-in ASCII text renderer.
 The badge loads the name once, then updates its pixel offset instead of sending
@@ -102,7 +102,7 @@ name line. Public previews use invented names; personal details stay local.
 - A waving bunny for your configured partner, a heartbeat on the East Essex logo and an animated heart on the Liteloop matrix.
 - Optional verified PNG asset packs on microSD. Every bundled theme, including the photographic background, fits internal storage.
 
-Badge **0.18.0** / bridge **0.7.0**. The code targets the round 240×240 Spaceagon/Tildagon screen and MicroPython firmware APIs. Gallery images and animations are recordings of the official SDL/ctx simulator running the app with synthetic data. They are not camera footage or hardware frame-rate measurements. Native checks and their version scope are recorded in [validation](docs/VALIDATION.md).
+Badge **0.18.0** / bridge **0.7.0**. The code targets the round 240Ã—240 Spaceagon/Tildagon screen and MicroPython firmware APIs. Gallery images and animations are recordings of the official SDL/ctx simulator running the app with synthetic data. They are not camera footage or hardware frame-rate measurements. Native checks and their version scope are recorded in [validation](docs/VALIDATION.md).
 
 ## On-device demo tour
 
@@ -113,13 +113,13 @@ Your normal appearance and private configuration return when the tour ends.
 
 ![Abbreviated production showcase, official simulator with manual scene cuts](docs/gallery/showcase.gif)
 
-[Watch the short preview](docs/gallery/showcase.mp4) · [Controls and full tour](docs/SHOWCASE.md)
+[Watch the short preview](docs/gallery/showcase.mp4) Â· [Controls and full tour](docs/SHOWCASE.md)
 
 ## Railway clocks
 
 ![Mondaine and Great British Railways, official simulator with synthetic data](docs/gallery/clocks-rail.gif)
 
-[Mondaine screenshot](docs/gallery/clock-mondaine.png) · [Great British Railways screenshot](docs/gallery/clock-great_british_railways.png) · [Watch the railway clocks](docs/gallery/clocks-rail.mp4) · [All eleven clocks](CLOCKS.md)
+[Mondaine screenshot](docs/gallery/clock-mondaine.png) Â· [Great British Railways screenshot](docs/gallery/clock-great_british_railways.png) Â· [Watch the railway clocks](docs/gallery/clocks-rail.mp4) Â· [All eleven clocks](CLOCKS.md)
 
 Mondaine has a crisp white dial, black batons and the red lollipop seconds hand,
 including its 58-second sweep and two-second stop at twelve. Great British
@@ -132,7 +132,7 @@ Press **K** to choose a clock; both also appear in every theme's demo tour.
 
 ![Celestial Atelier and Neon Orrery, official simulator with synthetic data](docs/gallery/clocks-atelier.gif)
 
-[Celestial Atelier screenshot](docs/gallery/clock-haute_celestial.png) · [Neon Orrery screenshot](docs/gallery/clock-neon_orrery.png) · [Watch the MP4](docs/gallery/clocks-atelier.mp4) · [All eleven clocks](CLOCKS.md)
+[Celestial Atelier screenshot](docs/gallery/clock-haute_celestial.png) Â· [Neon Orrery screenshot](docs/gallery/clock-neon_orrery.png) Â· [Watch the MP4](docs/gallery/clocks-atelier.mp4) Â· [All eleven clocks](CLOCKS.md)
 
 Celestial Atelier combines verified local dial artwork with native time and moon
 complications; Neon Orrery uses luminous vector orbital instrumentation. Both are
@@ -144,7 +144,7 @@ interrupt both faces immediately.
 
 ![Animated notification types, progress updates and call preemption](docs/gallery/notifications.gif)
 
-[Watch the 32-second MP4](docs/gallery/notifications.mp4) · [Notification screenshots](docs/gallery/notifications-contact-sheet.png) · [Configuration and controls](docs/NOTIFICATIONS.md)
+[Watch the 32-second MP4](docs/gallery/notifications.mp4) Â· [Notification screenshots](docs/gallery/notifications-contact-sheet.png) Â· [Configuration and controls](docs/NOTIFICATIONS.md)
 
 The previews use invented messages and reserved example numbers. External senders require a separate `NOTIFY_TOKEN` and an explicitly enabled HTTPS webhook path, or an optional ntfy subscription configured on the bridge. The default example configuration leaves both disabled. Notification payloads cannot execute actions, open links or fetch remote images.
 
@@ -164,9 +164,9 @@ Escape or F returns. Spaceagon joystick/touch input navigates display views;
 sensor confirmation never authorizes a DND change. See [Spaceagon controls](docs/SPACEAGON.md).
 
 In settings, Up/Down or A/D selects, Left/Right or E/B adjusts, and C/F/Enter
-closes. DND and Exit are available from **A → Menu**.
+closes. DND and Exit are available from **A â†’ Menu**.
 
-For the [on-device showcase](docs/SHOWCASE.md), press keyboard **G**, or use **S → DEMO → Enter**. Without a keyboard, use **A → Menu → Demo tour → C**. In the tour, **B/E** steps through scenes, **A/D** changes theme, **C** pauses and **F** restores your previous view. Keyboard arrows navigate, **Space/Enter** pauses and **Escape/G** returns. Live polling and phone commands are paused while the synthetic tour is active; your normal settings return afterward.
+For the [on-device showcase](docs/SHOWCASE.md), press keyboard **G**, or use **S â†’ DEMO â†’ Enter**. Without a keyboard, use **A â†’ Menu â†’ Demo tour â†’ C**. In the tour, **B/E** steps through scenes, **A/D** changes theme, **C** pauses and **F** restores your previous view. Keyboard arrows navigate, **Space/Enter** pauses and **Escape/G** returns. Live polling and phone commands are paused while the synthetic tour is active; your normal settings return afterward.
 
 ## Architecture
 
@@ -202,7 +202,7 @@ After Wi-Fi connects, the app synchronizes the UTC clock using the firmware NTP 
 
 ### Focus Orbit
 
-Open **A → Focus orbit → C**, or press keyboard **P**, for a Pomodoro timer with orbital countdown, outer-LED progress and falling pixels on the matrix. Calls and alerts take priority. **C** starts/pauses, **F/B** adjusts a stopped duration, **D** resets and **A** closes the page while the timer continues. See [controls, screenshots and the matrix animation](docs/FOCUS.md).
+Open **A â†’ Focus orbit â†’ C**, or press keyboard **P**, for a Pomodoro timer with orbital countdown, outer-LED progress and falling pixels on the matrix. Calls and alerts take priority. **C** starts/pauses, **F/B** adjusts a stopped duration, **D** resets and **A** closes the page while the timer continues. See [controls, screenshots and the matrix animation](docs/FOCUS.md).
 
 ## Mission Control and calendar
 
@@ -210,7 +210,7 @@ Open **A → Focus orbit → C**, or press keyboard **P**, for a Pomodoro timer 
 
 ## Ambient transmissions
 
-[Hello, Universe — scrolling Arecibo message on Waveshare and the matrix](docs/ARECIBO.md), with animated previews and original message data.
+[Hello, Universe â€” scrolling Arecibo message on Waveshare and the matrix](docs/ARECIBO.md), with animated previews and original message data.
 
 [Caller names, company logos and phonebook image uploads](docs/CALLER-LOGOS.md)
 

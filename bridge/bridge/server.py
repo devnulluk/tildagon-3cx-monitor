@@ -25,7 +25,7 @@ def _stale(config, source):
 
 
 def create_app(config, source, token=None, demo=False, control_token=None, actions=None, presence_provider=None, phonebook=None, weather=None,
-               notify_token=None, notifications=None, ntfy_subscriber=None, caller_book=None, lookup_admin_token=None, calendar=None):
+               notify_token=None, notifications=None, ntfy_subscriber=None, caller_book=None, lookup_admin_token=None, calendar=None, photos=None):
     if not demo and (not isinstance(token, str) or len(token) < 24):
         raise ValueError("BRIDGE_TOKEN must contain at least 24 characters")
     if token is not None and (not isinstance(token, str) or not token.isascii()
@@ -110,6 +110,10 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
         partner = PartnerSettings(os.environ.get('PARTNER_SETTINGS_FILE', '/data/partner-settings.json'), config, seed)
         partner.apply_speed_dial(actions)
 
+    if photos is None and not demo and os.environ.get('ADMIN_TOKEN'):
+        from .photos import Photos
+        photos = Photos(os.environ.get('PHOTO_FRAME_DB','/data/photos.sqlite3'))
+
     def authorized(request, expected_token):
         value = request.headers.get("Authorization", "")
         return bool(expected_token and value.isascii()
@@ -139,6 +143,10 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             if not supplied.isascii() or not hmac.compare_digest(supplied, expected):
                 return web.json_response({"error": "unauthorized"}, status=401,
                                          headers={"WWW-Authenticate": "Bearer"})
+        if 'photo' in request.query:
+            raw=photos.asset(request.query['photo']) if photos else None
+            if raw is None:return web.json_response({'error':'not_found'},status=404)
+            return web.Response(body=raw,content_type='application/octet-stream')
         if 'logo' in request.query:
             raw = logo_store.asset(request.query['logo']) if logo_store else None
             if raw is None:return web.json_response({'error':'not_found'},status=404)
@@ -156,6 +164,7 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
         body = build_state(state_config, source.snapshot, connected=source.connected,
                            age_seconds=source.age_seconds, demo=demo,
                            status=source.status)
+        if photos:body["photo_frame"]=photos.snapshot()
         if partner:
             partner.decorate(body)
         if phonebook is not None and body["connected"]:
@@ -297,6 +306,11 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
                                  status=200 if healthy else 503)
 
     app = web.Application(middlewares=[no_store], client_max_size=1024)
+    if photos:
+        async def photo_lifetime(app):
+            yield
+            photos.close()
+        app.cleanup_ctx.append(photo_lifetime)
     if not demo:
         from .oidc import SignIn
         sign_in = SignIn.from_env()
@@ -345,9 +359,10 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
         async def admin_state(request):
             response = await state(request.clone(rel_url=request.rel_url.with_query({}),headers={"Authorization": "Bearer " + token}))
             result=json.loads(response.text);result.update(device_commands.admin_snapshot())
+            if photos:result['photo_frame']=photos.snapshot(admin=True)
             if partner: result['partner_settings'] = partner.admin_snapshot(result)
             return result
-        add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands, partner=partner)
+        add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands, partner=partner, photos=photos)
     if caller_book is not None:
         from .caller_review import add_routes
         add_routes(app, caller_book, lookup_admin_token, logos=logo_store)

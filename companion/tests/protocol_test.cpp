@@ -3,6 +3,9 @@
 #include <iostream>
 using namespace spaceport;
 int main(){
+ {JsonDocument photos;photos["photo_frame"]["enabled"]=true;photos["photo_frame"]["photos"][0]["id"]=std::string(64,'a');photos["photo_frame"]["photos"][1]["id"]="../invalid";
+ assert(parseState(photos,0).photoIds.size()==1);photos["photo_frame"]["enabled"]=false;assert(parseState(photos,0).photoIds.empty());}
+
  JsonDocument j;deserializeJson(j,R"({"version":1,"connected":true,"age_seconds":0.2,"own":{"calls":[{"id":"42","state":"ringing","direction":"inbound","peer_number":"07700900123","kind":"ring_group","queue_name":"","ring_group_name":"Operations Office"}]},"team":[{"name":"TB","state":"busy","calls":[{"kind":"internal","peer_first_name":"Example"}]}],"weather":{"available":true,"stale":false,"current":{"temperature_c":14,"condition":"Cloudy"},"rain_next_hour":{"status":"rain_likely"}},"notifications":[{"id":"a","title":"Backup","priority":5,"age_seconds":2,"ttl_seconds":60}]})");
  auto s=parseState(j,100,"+447700900123","Partner","Example");
  assert(s.live&&s.sourceAgeMs==200&&s.calls.size()==1&&s.calls[0].partner);

@@ -237,6 +237,14 @@ class Controller:
         self.ring_brightness = round(self.ring_brightness + direction * 0.01, 2)
         return self.ring_brightness
 
+    def priority_call_active(self, now_ms):
+        """Call/notification precedence is independent of the ringing LED boost."""
+        if not self.live(now_ms):return False
+        own=self.payload.get('own') or {}
+        calls=own.get('calls') if isinstance(own,dict) else None
+        return isinstance(calls,list) and any(isinstance(c,dict) and c.get('priority')
+            and c.get('state') in ('ringing','dialing','connected','hold','held','busy') for c in calls)
+
     def _priority_ring_override(self, now_ms):
         if not self.live(now_ms):
             return False

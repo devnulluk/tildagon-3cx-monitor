@@ -1,0 +1,28 @@
+# Waveshare photo frame
+
+Open Mission Control at `/admin`, sign in with your existing administrator account, and find **Photos on Waveshare**. Upload JPEG, PNG or WebP photographs (up to 20 MB on your PC); the browser resizes them locally before transferring them to your broker. Up to 24 photographs are supported.
+
+- **Fill** centre-crops to use the full circular display.
+- **Fit** keeps the entire photograph inside the circle, with black margins.
+- Pause or resume photo rotation, preview images and remove photos from the same panel.
+- A photograph joins the idle rotation after the dashboard pages. Each circuit advances to the next photo.
+- Calls and notifications take precedence. Away mode hides photos.
+- Mission Control reports the last photograph actually drawn by Waveshare, rather than treating an upload as device delivery.
+
+Only normalised display images are stored, in private `/data/photos.sqlite3`; original EXIF/GPS metadata is discarded. Nothing is uploaded to a third-party photo service. `/admin/api/state` previews require the existing administrator session and header. Device assets use the existing bearer-authenticated `/v1/state?photo=<id>` endpoint. No additional public path or access token is needed.
+
+The firmware keeps one RGB565 photograph in PSRAM. A separate, bounded network task downloads it so it cannot block the call-status polling loop. It defers new downloads while calls are active. The existing audio filesystem, phone pairing and Wi-Fi configuration are preserved.
+
+## Christmas additions
+
+The badge's original Christmas clock is centred inside a gold-edged dark-green panel. Waveshare adds a local-calendar **sleeps until Christmas** page and a daily original Spaceport Christmas quotation during the seasonal window. These quotations are original messages, not attributed historical quotations.
+
+![Centred Christmas clock, official simulator with synthetic data](christmas-clock.png)
+
+![Waveshare seasonal pages, synthetic host renders](../companion/docs/christmas.png)
+
+Christmas incoming calls use locally synthesised, original bell phrases for different call types. Outside the Christmas window, the regular sounds return. Existing presence, mute, volume, priority volume, partner-silent and call-answer controls still apply. The normal Test sound button previews a short festive bell chime during Christmas. The private first-welcome audio recording is unchanged.
+
+[Listen to a quiet synthetic preview of four festive ringtone phrases](../companion/docs/christmas-ringtones.wav).
+
+Versions: Spaceagon 0.28.5; Waveshare 0.13.0; broker image 0.16.0.

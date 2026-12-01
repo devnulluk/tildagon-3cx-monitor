@@ -65,6 +65,11 @@ inline Snapshot parseState(JsonDocument& j,uint32_t now,const std::string& partn
     event.start=e["start"]|int64_t(0);event.end=e["end"]|int64_t(0);event.allDay=e["all_day"]==true;
     if(event.start>0&&event.end>event.start)s.calendar.push_back(event);
   }
+  if(j["photo_frame"]["enabled"]==true)for(JsonObject photo:j["photo_frame"]["photos"].as<JsonArray>()){
+    if(s.photoIds.size()>=24)break;
+    std::string id=photo["id"]|"";
+    if(id.size()==64&&std::all_of(id.begin(),id.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');}))s.photoIds.push_back(id);
+  }
   JsonObject command=j["device_commands"]["waveshare"].as<JsonObject>();
   s.commandId=ascii(command["id"]|"",32);s.commandAction=ascii(command["action"]|"",24);
   s.commandValue=command["value"]|0;s.commandExpires=command["expires"]|int64_t(0);

@@ -61,7 +61,7 @@ class DeviceCommands:
         if not isinstance(data,dict) or set(data)-{'device','boot','seq','settings','ack','version'}:raise ValueError()
         device=data.get('device');settings=data.get('settings')
         allowed={'spaceagon':{'keyboard_brightness','ring_brightness','eeh_brightness','matrix_brightness','focus_brightness','focus_direction','theme','clock','focus_minutes','break_minutes','long_break_minutes','long_break_every','partner_revision','focus_phase','focus_paused','focus_remaining','frame_counter'},
-                 'waveshare':{'volume','priority_volume','brightness','muted','demo','page','frame_counter','presence_enabled','phone_nearby','partner_revision'}}
+                 'waveshare':{'volume','priority_volume','brightness','muted','demo','page','frame_counter','presence_enabled','phone_nearby','partner_revision','photo_cached','photo_frames','photo_shown'}}
         if device not in allowed or not isinstance(settings,dict) or set(settings)-allowed[device]:raise ValueError()
         if not isinstance(data.get('boot'),str) or not 1<=len(data['boot'])<=40 or type(data.get('seq')) is not int or data['seq']<0:raise ValueError()
         for value in settings.values():
@@ -97,14 +97,14 @@ class DeviceCommands:
         return {'devices':result,'command_history':[dict(v) for v in list(self.history.values())[-30:]]}
 
 
-def add_routes(app, token, get_state, actions, notifications, calendar, commands, partner=None):
+def add_routes(app, token, get_state, actions, notifications, calendar, commands, partner=None, photos=None):
     if not isinstance(token, str) or len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise ValueError('ADMIN_TOKEN must be at least 32 ASCII characters')
     async def page(request):
         from .admin_page import PAGE
         return web.Response(text=PAGE, content_type='text/html', headers={
             'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
+            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
 
     async def api(request):
         supplied = request.headers.get('Authorization', '')
@@ -113,14 +113,21 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
         if request.headers.get('X-Spaceport-Admin') != '1':
             return web.json_response({'error': 'admin_header_required'}, status=403)
         if request.method == 'GET':
+            if 'photoPreview' in request.query and photos:
+                raw=photos.asset(request.query['photoPreview'],preview=True)
+                if raw is None:return web.json_response({'error':'not_found'},status=404)
+                return web.Response(body=raw,content_type='image/png')
             return web.json_response(await get_state(request))
         if request.content_type != 'application/json':
             return web.json_response({'error': 'invalid_request'}, status=400)
         data = None
         try:
-            data = await request.clone(client_max_size=8192).json()
+            data = await request.clone(client_max_size=3*1024*1024 if photos else 8192).json()
             if not isinstance(data, dict): raise ValueError()
             action = request.match_info['action']
+            if action == 'device' and photos and data.get('device')=='broker' and data.get('action') in ('photo_upload','photo_enabled','photo_remove') and set(data)=={'device','action','value'}:
+                if data['action']=='photo_upload':return web.json_response(await photos.upload(data['value']))
+                return web.json_response(photos.change(data['action'],data['value']))
             if action == 'device' and partner and data.get('device') == 'broker' and data.get('action') == 'partner_settings' and set(data) == {'device', 'action', 'value'}:
                 result = partner.save(data['value'])
                 partner.apply_speed_dial(actions)

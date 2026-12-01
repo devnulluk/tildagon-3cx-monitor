@@ -2,6 +2,7 @@
 import json
 import math
 from .theme_assets import verify_png
+from .theme_art import _text,_panel
 
 class ChristmasPhoto:
     def __init__(self, root=None):
@@ -25,7 +26,6 @@ class ChristmasPhoto:
     def draw(self,ctx,page,day,age):
         if page!='advent':return self.image(ctx,'background')
         if not self.image(ctx,'calendar'):return False
-        from .theme_art import _text,_panel
         day=day if type(day) is int and 1<=day<=24 else 1
         # Today's single large door, centred on the photographic village.
         x,y,size=-76,-76,152

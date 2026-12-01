@@ -27,3 +27,7 @@ Source artwork and generation prompts: [artwork/christmas](../artwork/christmas/
 Christmas idle screens use warm ivory and gold, including calendar highlights. Weather and rain have photographic icons; the textured Moon is shaded for the approximate calculated phase, with Santa and his reindeer passing across it. The generated lunar artwork is decorative rather than a geographically exact scientific lunar map. Arecibo and meteor pages are disabled in Waveshare rotation; weather, next-hour rain, Moon, seasonal Advent and calendar remain.
 
 ![Moon and sleigh, synthetic host render](../companion/docs/moon-christmas.gif)
+
+## Photo frame, countdown and festive bells
+
+[Upload photographs, centre the Christmas clock, and enjoy the countdown, original daily quotations and festive ringtones](PHOTO-FRAME.md).

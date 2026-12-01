@@ -485,7 +485,7 @@ class ThreeCXMonitor(app.App):
             payload['own']=own
         candidate=self.notifications.current(self.clock_ms)
         active_own=bool(isinstance(calls,list) and any(isinstance(call,dict) and call.get('state') in ('ringing','dialing','connected','hold','held','busy') for call in calls))
-        if (candidate and not self._phone_clock_role() and not self.controller._priority_ring_override(self.clock_ms)
+        if (candidate and not self._phone_clock_role() and not self.controller.priority_call_active(self.clock_ms)
                 and (candidate.get('priority')==5 or (live and not active_own))):
             payload=dict(payload)
             payload['_matrix_notification']=candidate
@@ -844,7 +844,7 @@ class ThreeCXMonitor(app.App):
         return False
 
     def _device_report(self):
-        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.28.4',
+        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.28.5',
                 'ack':self._remote_ack,'settings':{
                 'keyboard_brightness':round(self.keyboard_brightness*100),'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
                 'matrix_brightness':round(self.matrix.call_brightness*100),'focus_brightness':round(self.matrix.focus_brightness*100),
@@ -922,7 +922,7 @@ class ThreeCXMonitor(app.App):
         self._observe_notifications(now)
         current = self.notifications.current(now)
         urgent = current is not None and current.get("priority") == 5
-        priority_call = self.controller._priority_ring_override(now)
+        priority_call = self.controller.priority_call_active(now)
         alert = self.controller.alert(now)
         priority_call = priority_call or bool(alert and alert.get("priority"))
         if ((priority_call if urgent else self._phone_attention(now)) or self.settings_open or self.menu_open or self.controls.is_busy

@@ -52,3 +52,8 @@ from .partner_page import SECTION as PARTNER_SECTION, SCRIPT as PARTNER_SCRIPT
 PAGE = PAGE.replace('<article class=wide><div class=eyebrow>INCOMING SIGNAL', PARTNER_SECTION+'<article class=wide><div class=eyebrow>INCOMING SIGNAL')
 PAGE = PAGE.replace('syncDevices(state);', 'syncDevices(state);syncPartner(state);')
 PAGE = PAGE.replace('</script></html>', PARTNER_SCRIPT+'</script></html>')
+
+from .photos_page import SECTION as PHOTOS_SECTION, SCRIPT as PHOTOS_SCRIPT
+PAGE = PAGE.replace('<article class=wide><div class=eyebrow>INCOMING SIGNAL', PHOTOS_SECTION+'<article class=wide><div class=eyebrow>INCOMING SIGNAL')
+PAGE = PAGE.replace('syncDevices(state);', 'syncDevices(state);syncPhotos(state);')
+PAGE = PAGE.replace('</script></html>', PHOTOS_SCRIPT+'</script></html>')
