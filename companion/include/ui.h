@@ -140,43 +140,25 @@ inline void christmasCountdown(Arduino_GFX& g,time_t epoch){
   label(g,"Christmas",267,3,0xff7a,275);
 }
 inline void christmasQuote(Arduino_GFX& g,time_t epoch){
-  static const char* quotes[]={
-    "Kindness is the brightest light on any tree.",
-    "The best Christmas sparkle is a familiar face at the door.",
-    "Leave room for wonder, and perhaps another mince pie.",
-    "A little warmth shared makes the whole winter brighter.",
-    "Some gifts arrive wrapped in a hug.",
-    "Make a little magic for someone today.",
-    "Home is where the Christmas kettle is already on.",
-    "The smallest kindness can light the longest night.",
-    "Give your time. It is the gift nobody can buy.",
-    "A quiet moment together is a Christmas treasure.",
-    "Follow the fairy lights back to what matters.",
-    "There is always room for one more at a kind table.",
-    "Joy grows when you share it.",
-    "Let the world wait while you make a memory.",
-    "The best part of Christmas is who you share it with.",
-    "Wrap the day in kindness.",
-    "Find a little wonder in the ordinary today.",
-    "A warm welcome is a wonderful present.",
-    "Keep a little Christmas in the way you treat people.",
-    "Big joy often arrives in tiny parcels.",
-    "Love is the light that never needs new batteries.",
-    "Slow down. The lovely moments are happening now.",
-    "The magic is in making someone feel remembered.",
-    "One more sleep. One more chance to spread a little joy.",
-    "May your day be full of familiar voices and happy hearts.",
-    "The wrapping comes off. The love stays.",
-    "Gather the memories. They last longer than the glitter.",
-    "A little peace is a very fine Christmas gift.",
-    "Let gratitude be the last light you turn out.",
-    "There is still time for a little festive kindness.",
-    "Carry the warmth into the new year."
+  struct Quote { const char* text; const char* author; };
+  // Public-domain excerpts; sources in docs/CHRISTMAS-QUOTES.md.
+  static const Quote quotes[]={
+    {"I will honour Christmas in my heart, and try to keep it all the year.","Charles Dickens"},
+    {"Love came down at Christmas, Love all lovely, Love Divine;","Christina Rossetti"},
+    {"We'll keep our Christmas merry still.","Walter Scott"},
+    {"I heard the bells on Christmas Day","H. W. Longfellow"},
+    {"Love shall be our token; Love be yours and love be mine,","Christina Rossetti"},
+    {"Heap on more wood! - the wind is chill; But let it whistle as it will,","Walter Scott"},
+    {"Love was born at Christmas, Star and Angels gave the sign.","Christina Rossetti"},
+    {"On Christmas eve the bells were rung;","Walter Scott"}
   };
   struct tm local={};localtime_r(&epoch,&local);
-  g.fillRoundRect(38,104,284,153,14,0x0123);
-  label(g,"\"",112,3,SP_GOLD,60);
-  paragraph(g,quotes[std::max(0,std::min(30,local.tm_mday-1))],153,0xff7a);
+  const auto& quote=quotes[std::max(0,local.tm_mday-1) % (sizeof quotes/sizeof quotes[0])];
+  g.fillRoundRect(38,99,284,167,14,0x0123);
+  label(g,"\"",108,3,SP_GOLD,60);
+  paragraph(g,quote.text,143,0xff7a);
+  g.drawLine(130,235,230,235,SP_GOLD);
+  label(g,quote.author,255,1,SP_GOLD,260);
 }
 inline uint16_t areciboColour(int row){return row<5?SP_WHITE:row<11?SP_PINK:row<29?0x87f0:row<45?SP_CYAN:row<58?0xfc6e:row<65?SP_GOLD:0x67fd;}
 inline void renderArecibo(Arduino_GFX& g,uint32_t now){

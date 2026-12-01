@@ -15,7 +15,7 @@ The firmware keeps one RGB565 photograph in PSRAM. A separate, bounded network t
 
 ## Christmas additions
 
-The badge's original Christmas clock is centred inside a gold-edged dark-green panel. Waveshare adds a local-calendar **sleeps until Christmas** page and a daily original Spaceport Christmas quotation during the seasonal window. These quotations are original messages, not attributed historical quotations.
+The badge's original Christmas clock is centred inside a gold-edged dark-green panel. Waveshare adds a local-calendar **sleeps until Christmas** page and a daily attributed Christmas quotation during the seasonal window. The eight public-domain excerpts rotate by local calendar day, with the author below. See [quotation sources](CHRISTMAS-QUOTES.md).
 
 ![Centred Christmas clock, official simulator with synthetic data](christmas-clock.png)
 
@@ -25,4 +25,4 @@ Christmas incoming calls use locally synthesised, original bell phrases for diff
 
 [Listen to a quiet synthetic preview of four festive ringtone phrases](../companion/docs/christmas-ringtones.wav).
 
-Versions: Spaceagon 0.28.5; Waveshare 0.13.0; broker image 0.16.1.
+Versions: Spaceagon 0.28.5; Waveshare 0.13.1; broker image 0.16.1.
