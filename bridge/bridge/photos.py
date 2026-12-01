@@ -30,6 +30,7 @@ def prepare(raw, mode):
                 canvas = Image.new('RGB', (360, 360), (0, 0, 0))
                 canvas.paste(image, ((360-image.width)//2, (360-image.height)//2))
                 image = canvas
+            image.info.clear()
             out = io.BytesIO()
             image.save(out, 'PNG')  # New image: no EXIF, GPS or original filename.
             pixels = bytearray(259200)

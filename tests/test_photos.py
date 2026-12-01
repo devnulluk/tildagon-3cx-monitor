@@ -76,3 +76,10 @@ class PhotoTests(unittest.IsolatedAsyncioTestCase):
             for y in range(360):
                 for x in range(360):
                     if im.getpixel((x,y))[0]>200:self.assertLessEqual((x-179.5)**2+(y-179.5)**2,180**2)
+
+    async def test_original_exif_is_removed_even_without_browser_conversion(self):
+        image=Image.new('RGB',(80,80),'green');exif=Image.Exif();exif[315]='PRIVATE ARTIST FIXTURE'
+        source=io.BytesIO();image.save(source,'JPEG',exif=exif)
+        pixels,preview=prepare(source.getvalue(),'fill')
+        with Image.open(io.BytesIO(preview)) as result:self.assertFalse(result.getexif())
+        self.assertNotIn(b'PRIVATE ARTIST FIXTURE',preview)

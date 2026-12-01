@@ -25,4 +25,4 @@ Christmas incoming calls use locally synthesised, original bell phrases for diff
 
 [Listen to a quiet synthetic preview of four festive ringtone phrases](../companion/docs/christmas-ringtones.wav).
 
-Versions: Spaceagon 0.28.5; Waveshare 0.13.0; broker image 0.16.0.
+Versions: Spaceagon 0.28.5; Waveshare 0.13.0; broker image 0.16.1.
