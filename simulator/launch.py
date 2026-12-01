@@ -258,6 +258,22 @@ if source_assets.is_dir() and not source_assets.is_symlink():
                 asset_hashes["assets/" + entry["file"]] = entry["sha256"]
     except (OSError, ValueError, TypeError):
         verified_assets = []
+    # Fixed photographic Christmas assets are public and verified individually.
+    christmas_source=source_assets/'christmas'
+    try:
+        manifest=json.loads((christmas_source/'manifest.json').read_text())
+        safe_names=['background','calendar','door','santa','rabbit']+['day%02d'%i for i in range(1,25)]
+        accepted={}
+        for name in safe_names:
+            entry=manifest.get(name)
+            source=christmas_source/(name+'.png')
+            if entry and assets_module.verify_png(str(source),entry):
+                destination=target_assets/'christmas'/(name+'.png')
+                destination.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(source,destination);accepted[name]=entry
+                asset_hashes['assets/christmas/'+name+'.png']=entry['sha256']
+        (target_assets/'christmas/manifest.json').write_text(json.dumps(accepted))
+    except (OSError,ValueError,TypeError):pass
     # Clock artwork is a separately approved asset, never a selectable weather
     # theme. Its fixed metadata uses the same path/PNG/hash verifier as photos.
     if (target / "clock_assets.py").is_file():

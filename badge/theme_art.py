@@ -417,9 +417,15 @@ def draw_theme_face(ctx, page, theme_id, weather, fresh, local, elapsed_ms, now_
         ctx.text_align = ctx.CENTER
         ctx.text_baseline = ctx.MIDDLE
         _base(ctx, palette)
+        christmas_draw=context.get('christmas_draw') if theme_id=='christmas' else None
+        photographed=False
+        if callable(christmas_draw):
+            try:photographed=christmas_draw(ctx,page,context.get('page_age_ms',0)) is True
+            except (OSError,ValueError,TypeError,MemoryError,AttributeError):pass
+        if photographed and page=='advent':return True
         if theme_id == "photo":
             _photo(ctx, page, now_ms, palette, context)
-        else:
+        elif not photographed:
             _DECORATORS[theme_id](ctx, page, now_ms, palette)
         if page == "advent" and theme_id == "christmas":
             _advent(ctx, palette, context)

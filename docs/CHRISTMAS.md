@@ -1,9 +1,23 @@
-# Christmas treatment
+# Photographic Christmas
 
-Waveshare automatically uses evergreen trees, warm fairy lights and sparse snow from 1 to 26 December, matching the badge seasonal window. Calendar pages keep their content clear. Decorative dashboard headings and the idle IP footer are removed year-round; useful dates, event titles, weather and call information remain.
+Waveshare uses photographic fir branches, golden lights, velvet, presents and a sleigh from 1 to 26 December. Spaceagon uses matching photographic artwork when its Christmas theme is selected, including automatic seasonal selection. Its independent clock faces retain their own dial designs. Decorative page headings are removed from the Waveshare dashboard; useful dates, appointments and weather remain.
 
-![Synthetic host-rendered Christmas dashboard examples](../companion/docs/christmas.png)
+![Synthetic Waveshare dashboard examples](../companion/docs/christmas.png)
 
-Spaceagon uses the active Christmas theme to select gently twinkling red, green, gold and blue ring and EEH lights. Each respects its saved brightness. The monochrome matrix displays a slow fairy-light garland at its focus brightness. Calls, notifications, focus sessions and away mode retain precedence; firmware updates preserve private configuration and audio.
+## Traditional advent calendar
 
-Versions: Spaceagon 0.28.2; Waveshare 0.12.1. Preview images use synthetic data and are not photographs of hardware.
+A snowy village is printed on textured cardboard with 24 numbered doors. When the advent page appears, a close-up of today's door pauses briefly, then its printed flap hinges open over 1.9 seconds. It stays open until the page changes. Each day has its own photographic reveal, including presents, Santa, a sleigh, woodland animals and traditional decorations. The calendar repeats each December; there are no network image requests.
+
+![Host-rendered door animation](../companion/docs/advent-opening.gif)
+
+![Actual Spaceagon renderer in the official simulator; synthetic date and data](../docs/christmas-badge.gif)
+
+## Lights and priorities
+
+Christmas idle lights gently twinkle red, green, gold and blue on Spaceagon and the EEH logo, respecting each saved brightness. The monochrome matrix shows a slow garland at its focus brightness. Active team status, own calls, notifications, focus and away mode retain precedence. Existing priority LEDs return to normal brightness when answered.
+
+## Assets and versions
+
+No SD card is required. Spaceagon's 29 optimised PNG assets total about 278 KB; Waveshare stores its larger RGB565 artwork in application flash, leaving pairing and the audio filesystem intact. Fixed manifest names, PNG structure, dimensions, byte lengths and SHA256 are checked. Missing badge assets fall back to the original drawn Christmas theme.
+
+Source artwork and generation prompts: [artwork/christmas](../artwork/christmas/PROMPTS.md). Versions: Spaceagon 0.28.3; Waveshare 0.12.2. All README media uses synthetic data and is not a physical hardware photograph.

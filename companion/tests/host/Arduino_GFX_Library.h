@@ -25,5 +25,6 @@ class Arduino_GFX {
  void setFont(const GFXfont* f){font=f;}void setTextSize(int){}void setTextColor(uint16_t c){colour=c;}void setCursor(int x,int y){cx=x;cy=y;}
  void getTextBounds(const char* s,int x,int y,int16_t* x1,int16_t* y1,uint16_t* w,uint16_t* h){int l=x,rr=x,top=y,bot=y,cur=x;for(;*s;s++){unsigned char c=*s;if(c<font->first||c>font->last)continue;auto g=font->glyph[c-font->first];l=std::min(l,cur+g.xOffset);rr=std::max(rr,cur+g.xOffset+g.width);top=std::min(top,y+g.yOffset);bot=std::max(bot,y+g.yOffset+g.height);cur+=g.xAdvance;}*x1=l;*y1=top;*w=rr-l;*h=bot-top;}
  void print(const char* s){for(;*s;s++){unsigned char c=*s;if(c<font->first||c>font->last)continue;auto g=font->glyph[c-font->first];int bit=0;for(int y=0;y<g.height;y++)for(int x=0;x<g.width;x++,bit++)if(font->bitmap[g.bitmapOffset+bit/8]&(0x80>>(bit%8)))pixel(cx+g.xOffset+x,cy+g.yOffset+y,colour);cx+=g.xAdvance;}}
+ void draw16bitRGBBitmap(int x,int y,const uint16_t* data,int w,int h){for(int yy=0;yy<h;yy++)for(int xx=0;xx<w;xx++)pixel(x+xx,y+yy,data[yy*w+xx]);}
  void save(const char* path){FILE* f=fopen(path,"wb");fprintf(f,"P6\n360 360\n255\n");for(auto v:pixels){unsigned char rgb[]={uint8_t(((v>>11)&31)*255/31),uint8_t(((v>>5)&63)*255/63),uint8_t((v&31)*255/31)};fwrite(rgb,1,3,f);}fclose(f);}
 };

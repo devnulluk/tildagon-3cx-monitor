@@ -99,3 +99,9 @@ Gallery media are actual official-simulator app renders with invented calls and 
 The short returning animation follows the selected theme and clock style, with no bunny outside Keziah's call screen. [Examples and the away Snake animation](docs/AWAY-MODE.md).
 
 ![Native simulator theme welcome examples](docs/welcome-themes.png)
+
+## Photographic Christmas
+
+[Matching Christmas screens, traditional animated advent doors and gentle expansion lights](docs/CHRISTMAS.md).
+
+![Animated photographic advent door](companion/docs/advent-opening.gif)

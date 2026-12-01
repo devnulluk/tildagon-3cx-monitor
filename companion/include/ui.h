@@ -6,6 +6,8 @@
 #include <time.h>
 #include "engine.h"
 #include "arecibo.h"
+#include "christmas_pixels.h"
+#include "christmas_days.h"
 
 namespace spaceport {
 constexpr uint16_t SP_NAVY=0x0043, SP_CYAN=0x37df, SP_PINK=0xfb76, SP_GOLD=0xfe4a, SP_WHITE=0xefbf, SP_DIM=0x7452;
@@ -44,27 +46,37 @@ inline bool christmas(time_t epoch) {
   return epoch>=1700000000&&d.tm_mon==11&&d.tm_mday<=26;
 }
 inline void christmasBackdrop(Arduino_GFX& g,uint32_t now,bool trees=true) {
-  g.fillScreen(0x0125);
-  // Evergreen silhouettes, warm ornaments and a slow strand of fairy lights.
-  for(int side=0;trees&&side<2;side++) {
-    int x=side?304:56;
-    g.fillRect(x-3,138,6,33,0x6223);
-    for(int tier=0;tier<3;tier++){int y=64+tier*24,w=16+tier*9;g.fillTriangle(x,y-24,x-w,y+27,x+w,y+27,side?0x1268:0x1a89);}
-    g.fillCircle(x,38,3,SP_GOLD);
-    for(int j=0;j<5;j++)g.fillCircle(x+(j%2?8:-7),76+j*16,2,j%2?SP_GOLD:0xe9a6);
+  g.draw16bitRGBBitmap(0,0,XMAS_BACKGROUND,360,360);
+  // Sparse slow snow stays outside the text column.
+  for(int i=0;i<14;i++){int x=(i*83+19)%354+3,y=(i*61+int(now/(120+i*5)))%354+3;
+    if(x<45||x>315)g.fillCircle(x,y,i%7==0?1:0,0xdefb);}
+}
+inline void photoAdvent(Arduino_GFX& g,int day,uint32_t age) {
+  day=std::max(1,std::min(24,day));
+  g.draw16bitRGBBitmap(0,0,XMAS_CALENDAR,360,360);
+  g.setFont(&FreeSans9pt7b);g.setTextSize(1);
+  for(int i=0;i<24;i++){
+    int x=63+(i%6)*47,y=56+(i/6)*53;
+    g.drawRoundRect(x-20,y-22,40,44,2,0xbcae);
+    char n[4];snprintf(n,sizeof n,"%d",i+1);
+    g.setTextColor(0x2943);g.setCursor(x-8,y+6);g.print(n);
+    g.setTextColor(SP_WHITE);g.setCursor(x-9,y+5);g.print(n);
   }
-  g.drawCircle(180,180,177,0x3268);g.drawCircle(180,180,174,0x6b66);
-  for(int i=0;i<22;i++) {
-    float a=i*6.2831853f/22-1.5708f;
-    uint16_t c=i%3==0?0xf9a6:i%3==1?0x57b3:SP_GOLD;
-    int x=180+int(cosf(a)*172),y=180+int(sinf(a)*172);
-    g.fillCircle(x,y,3,c);g.fillCircle(x-1,y-1,1,SP_WHITE);
+  int x=120,y=174,size=120;
+  g.fillRoundRect(x-7,y-7,size+14,size+14,3,0x3101);
+  g.draw16bitRGBBitmap(x,y,XMAS_DAYS[day-1],size,size);
+  float t=std::max(0.f,std::min(1.f,(float(age)-650.f)/1900.f));t=t*t*(3-2*t);
+  int flap=std::max(0,int(size*cosf(t*1.5707963f)));
+  if(flap){
+    uint16_t line[120];
+    for(int row=0;row<size;row++){
+      for(int col=0;col<flap;col++)line[col]=XMAS_DOOR[row*120+col*120/flap];
+      g.draw16bitRGBBitmap(x,y+row,line,flap,1);
+    }
+    g.drawRoundRect(x,y,flap,size,0,SP_GOLD);
+    if(flap>35){char n[4];snprintf(n,sizeof n,"%d",day);g.setFont(&FreeSansBold24pt7b);g.setTextColor(SP_WHITE);g.setCursor(x+flap/2-13,y+75);g.print(n);}
   }
-  for(int i=0;i<24;i++) {
-    int x=(i*83+19)%354+3,y=(i*61+int(now/(100+i*4)))%354+3;
-    // Keep snow at the edges, outside the main information column.
-    if(x<65||x>295||y<35||y>325)g.fillCircle(x,y,i%7==0?1:0,0xbef7);
-  }
+  char n[8];snprintf(n,sizeof n,"%d",day);label(g,n,329,2,SP_WHITE,80);
 }
 inline void heart(Arduino_GFX& g,int x,int y,uint16_t c,int r=14) {
   g.fillCircle(x-r/2,y,r,c);g.fillCircle(x+r/2,y,r,c);
@@ -138,6 +150,7 @@ inline void renderCalendar(Arduino_GFX& g,const Snapshot& s,time_t epoch){
     if(e.allDay)strftime(when,sizeof when,"%a %d / All day",&a);
     else {char begin[24],finish[12];strftime(begin,sizeof begin,"%a %d / %H:%M",&a);strftime(finish,sizeof finish,"%H:%M",&b);snprintf(when,sizeof when,"%s - %s",begin,finish);}
     int y=144+row*56;uint16_t c=e.start<=epoch?SP_GOLD:SP_CYAN;
+    g.fillRoundRect(46,y,268,51,10,0x0123);
     g.drawRoundRect(46,y,268,51,10,SP_DIM);g.fillRoundRect(47,y+7,3,35,1,c);
     label(g,when,y+17,1,c,245);label(g,e.title,y+40,2,SP_WHITE,246);row++;
   }
@@ -145,6 +158,9 @@ inline void renderCalendar(Arduino_GFX& g,const Snapshot& s,time_t epoch){
 
 }
 inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32_t now,int page,bool configured,const std::string& ip,bool muted,bool demo) {
+  static int previousPage=-1;static uint32_t pageStarted=0;
+  int key=p.view==View::Idle?page:-1;
+  if(key!=previousPage){previousPage=key;pageStarted=now;}
   uint16_t accent=p.partner?SP_PINK:p.priority?0xf986:p.kind=="ring_group"?0xab7f:p.kind=="internal"?SP_GOLD:SP_CYAN;
   if(p.view==View::Idle&&christmas(time(nullptr)))christmasBackdrop(g,now,!(s.calendarEnabled&&page==dashboardPages(time(nullptr))));
   else backdrop(g,now,accent);
@@ -180,17 +196,20 @@ inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32
     }else if(page==4) {
       renderArecibo(g,now);
     }else if(page==0) {
+      if(christmas(epoch))g.fillRoundRect(64,248,232,57,9,0x0123);
 
       if(s.weather){g.fillCircle(180,116,23,SP_GOLD);for(int i=0;i<8;i++){float a=i*.785398f;g.drawLine(180+cosf(a)*30,116+sinf(a)*30,180+cosf(a)*40,116+sinf(a)*40,SP_GOLD);}
         char b[20];snprintf(b,sizeof b,"%.0f C",s.temperature);label(g,b,208,3,SP_WHITE);label(g,s.condition,242,2,SP_DIM);label(g,s.rain,289,1,SP_CYAN,280);
       }else {label(g,"Weather unavailable",201,2,SP_DIM);label(g,"No forecast is guessed",242,1,SP_DIM);}
     }else if(page==1) {
+      if(christmas(epoch))g.fillRoundRect(48,239,264,48,9,0x0123);
 
       g.fillCircle(153,132,27,SP_DIM);g.fillCircle(190,118,35,SP_DIM);g.fillCircle(217,139,23,SP_DIM);g.fillRoundRect(127,137,112,24,10,SP_DIM);
       for(int i=0;i<8;i++){int x=131+i*14,y=177+int((now/24+i*17)%58);g.drawLine(x,y,x-5,y+10,SP_CYAN);}
       label(g,s.weather?s.rain:"Forecast unavailable",264,2,SP_CYAN,285);
 
     }else if(page==2) {
+      if(christmas(epoch))g.fillRoundRect(52,247,256,65,9,0x0123);
 
       if(epoch<1700000000){label(g,"Waiting for time",200,2,SP_DIM);}
       else {
@@ -220,12 +239,8 @@ inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32
 
     }else {
 
-      g.fillRect(174,207,12,20,0x6223);
-      for(int tier=0;tier<4;tier++){int y=105+tier*24,w=22+tier*14;g.fillTriangle(180,y-24,180-w,y+28,180+w,y+28,0x1b8a);}
-      for(int i=0;i<18;i++){int y=115+i*6,w=(y-75)/2;int x=180+int(sinf(i*.95f)*w*.8f);g.fillCircle(x,y,3,i%3==0?0xf9a6:i%3==1?SP_GOLD:SP_WHITE);}
-      g.fillCircle(180,77,5,SP_GOLD);
-      if(epoch>=1700000000&&local.tm_mon==11&&local.tm_mday<=24){char b[30];snprintf(b,sizeof b,"DOOR %d",local.tm_mday);label(g,b,278,3,SP_GOLD);}
-      else label(g,"RETURNS IN DECEMBER",278,2,SP_GOLD,280);
+      if(epoch>=1700000000&&local.tm_mon==11&&local.tm_mday<=24)photoAdvent(g,local.tm_mday,now-pageStarted);
+      else label(g,"Returns in December",200,2,SP_GOLD,280);
 
     }
   }

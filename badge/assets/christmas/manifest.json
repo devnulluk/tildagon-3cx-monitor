@@ -1,0 +1,292 @@
+{
+  "background": {
+    "bytes": 41006,
+    "sha256": "6f1b1b49f0ce3fc7d6596d2163b78bbe03700afca344f36c7632372079969755",
+    "width": 240,
+    "height": 240,
+    "id": "background",
+    "name": "background",
+    "renderer": "photo",
+    "file": "background.png"
+  },
+  "calendar": {
+    "bytes": 38043,
+    "sha256": "cc6296ba490b44f7fd46fd930a118a9b8b72b04f28075e041148c0f92b3751a4",
+    "width": 240,
+    "height": 240,
+    "id": "calendar",
+    "name": "calendar",
+    "renderer": "photo",
+    "file": "calendar.png"
+  },
+  "santa": {
+    "bytes": 7567,
+    "sha256": "56c21609594c379add0cf4c2b91452473c304025dbc275b186cd823015380770",
+    "width": 96,
+    "height": 96,
+    "id": "santa",
+    "name": "santa",
+    "renderer": "photo",
+    "file": "santa.png"
+  },
+  "rabbit": {
+    "bytes": 7487,
+    "sha256": "57e901b680c27efcd4a9534e119517abffee0099992e9998fdf2426f2eac6b5b",
+    "width": 96,
+    "height": 96,
+    "id": "rabbit",
+    "name": "rabbit",
+    "renderer": "photo",
+    "file": "rabbit.png"
+  },
+  "door": {
+    "bytes": 7373,
+    "sha256": "3be1df90ab6509e88f9a9f37af1eba48b1434f4248faa0ece543f06037a6e9ed",
+    "width": 96,
+    "height": 96,
+    "id": "door",
+    "name": "door",
+    "renderer": "photo",
+    "file": "door.png"
+  },
+  "day01": {
+    "bytes": 6994,
+    "sha256": "86d2728ac52e3309f64dfcf2f1fdb53f7601ba27a96931e61a9e82288695a4bb",
+    "width": 96,
+    "height": 96,
+    "id": "day01",
+    "name": "day01",
+    "renderer": "photo",
+    "file": "day01.png"
+  },
+  "day02": {
+    "bytes": 7248,
+    "sha256": "eda10b8a7d576a73764c9acceb691b6f34969e315b66fcd14075d6f0a9bbfbb1",
+    "width": 96,
+    "height": 96,
+    "id": "day02",
+    "name": "day02",
+    "renderer": "photo",
+    "file": "day02.png"
+  },
+  "day03": {
+    "bytes": 7350,
+    "sha256": "7194564cca4dbef33a50f794d93cc4bd1574f16a1390f9997fd0c65dcc3f6ea5",
+    "width": 96,
+    "height": 96,
+    "id": "day03",
+    "name": "day03",
+    "renderer": "photo",
+    "file": "day03.png"
+  },
+  "day04": {
+    "bytes": 7638,
+    "sha256": "27987f397475a014366e566217acfef0c948713ca745f68a4a7edddd45dc0777",
+    "width": 96,
+    "height": 96,
+    "id": "day04",
+    "name": "day04",
+    "renderer": "photo",
+    "file": "day04.png"
+  },
+  "day05": {
+    "bytes": 7046,
+    "sha256": "cb98ce638f5a577cbe6d2eae5e7ddbcc9973157cb06b7764aceeabaaa9676c9b",
+    "width": 96,
+    "height": 96,
+    "id": "day05",
+    "name": "day05",
+    "renderer": "photo",
+    "file": "day05.png"
+  },
+  "day06": {
+    "bytes": 7492,
+    "sha256": "b897c254887d2ebc8434edd3f7e5210f75eb6732c2747ad8e96758532bd2240c",
+    "width": 96,
+    "height": 96,
+    "id": "day06",
+    "name": "day06",
+    "renderer": "photo",
+    "file": "day06.png"
+  },
+  "day07": {
+    "bytes": 7653,
+    "sha256": "c2d59e4b6079db3bbf0af476c0ec087a9be4624ff607d3f211c28c6e2e1cb3bf",
+    "width": 96,
+    "height": 96,
+    "id": "day07",
+    "name": "day07",
+    "renderer": "photo",
+    "file": "day07.png"
+  },
+  "day08": {
+    "bytes": 7291,
+    "sha256": "7aecbf16c7b17a0964cb788d16a62cc7a1a7abc08e759204cffc9972a3d139a2",
+    "width": 96,
+    "height": 96,
+    "id": "day08",
+    "name": "day08",
+    "renderer": "photo",
+    "file": "day08.png"
+  },
+  "day09": {
+    "bytes": 7262,
+    "sha256": "23c4258cbb292fde184bc1c48b5f2e924fd1a71add3ade678a6de70340cc80d0",
+    "width": 96,
+    "height": 96,
+    "id": "day09",
+    "name": "day09",
+    "renderer": "photo",
+    "file": "day09.png"
+  },
+  "day10": {
+    "bytes": 7529,
+    "sha256": "a09eb40f0a9b6e884c863d30581aaeb414a8d78bedaf7f8130272b3730d74649",
+    "width": 96,
+    "height": 96,
+    "id": "day10",
+    "name": "day10",
+    "renderer": "photo",
+    "file": "day10.png"
+  },
+  "day11": {
+    "bytes": 7204,
+    "sha256": "9aa524e276a7c487a081fb0fbe95143bfe1a41f93ef926873c5293f2ea848e26",
+    "width": 96,
+    "height": 96,
+    "id": "day11",
+    "name": "day11",
+    "renderer": "photo",
+    "file": "day11.png"
+  },
+  "day12": {
+    "bytes": 7409,
+    "sha256": "e23f454f46d10609ed417cc4ab8451577e41855c3a3ae4c2f8f46298347d6d29",
+    "width": 96,
+    "height": 96,
+    "id": "day12",
+    "name": "day12",
+    "renderer": "photo",
+    "file": "day12.png"
+  },
+  "day13": {
+    "bytes": 7530,
+    "sha256": "0d641a40718130986bccf9e41228948166d511a5acef2700d122fb7e822df9ff",
+    "width": 96,
+    "height": 96,
+    "id": "day13",
+    "name": "day13",
+    "renderer": "photo",
+    "file": "day13.png"
+  },
+  "day14": {
+    "bytes": 7242,
+    "sha256": "c03e3676c9acd552252456912e41738415b46ceeb742afe0320103c26ea4140e",
+    "width": 96,
+    "height": 96,
+    "id": "day14",
+    "name": "day14",
+    "renderer": "photo",
+    "file": "day14.png"
+  },
+  "day15": {
+    "bytes": 6957,
+    "sha256": "a67d0dfed2d2b2cdeea0f65b7391e980ff5c07d1fac309bae554b315cb82a4ee",
+    "width": 96,
+    "height": 96,
+    "id": "day15",
+    "name": "day15",
+    "renderer": "photo",
+    "file": "day15.png"
+  },
+  "day16": {
+    "bytes": 7119,
+    "sha256": "55925989e16d940ff67ff63ab3dd3d8c8b2e8f64f14f8487d602a1c0760798e3",
+    "width": 96,
+    "height": 96,
+    "id": "day16",
+    "name": "day16",
+    "renderer": "photo",
+    "file": "day16.png"
+  },
+  "day17": {
+    "bytes": 7441,
+    "sha256": "a371e0825a06aaaf818be710fb089d4ea0cc1f17b753b0d1bbdca80893365186",
+    "width": 96,
+    "height": 96,
+    "id": "day17",
+    "name": "day17",
+    "renderer": "photo",
+    "file": "day17.png"
+  },
+  "day18": {
+    "bytes": 7316,
+    "sha256": "9a89884014498b61ecefcb3d4f0b2e5fdf1a5e30dd7c2af3ee1cbbc361db90ea",
+    "width": 96,
+    "height": 96,
+    "id": "day18",
+    "name": "day18",
+    "renderer": "photo",
+    "file": "day18.png"
+  },
+  "day19": {
+    "bytes": 7839,
+    "sha256": "92eb33f6246d21ef357af54efce8564102dad852c3b5f5641dcb58314e545547",
+    "width": 96,
+    "height": 96,
+    "id": "day19",
+    "name": "day19",
+    "renderer": "photo",
+    "file": "day19.png"
+  },
+  "day20": {
+    "bytes": 7340,
+    "sha256": "fe29071aac9046c84260af7109c932b5097fcf1c2b8c718b4e1ca65ea4376c68",
+    "width": 96,
+    "height": 96,
+    "id": "day20",
+    "name": "day20",
+    "renderer": "photo",
+    "file": "day20.png"
+  },
+  "day21": {
+    "bytes": 7441,
+    "sha256": "d6f70deffbf3ef8fb1e57e4e2daf49b6c69c833007c636e563ea89fea94d9e96",
+    "width": 96,
+    "height": 96,
+    "id": "day21",
+    "name": "day21",
+    "renderer": "photo",
+    "file": "day21.png"
+  },
+  "day22": {
+    "bytes": 7222,
+    "sha256": "156f447198f9beb48b2d1e0dfc07ac0190f95a7190eba2621c0695c57f263def",
+    "width": 96,
+    "height": 96,
+    "id": "day22",
+    "name": "day22",
+    "renderer": "photo",
+    "file": "day22.png"
+  },
+  "day23": {
+    "bytes": 7358,
+    "sha256": "c83f6afc73d661ebedfe0e735189f747e116e2420fbbfb253e1f7dc49d9c46a5",
+    "width": 96,
+    "height": 96,
+    "id": "day23",
+    "name": "day23",
+    "renderer": "photo",
+    "file": "day23.png"
+  },
+  "day24": {
+    "bytes": 7155,
+    "sha256": "4fc312c7ba9d198732b8ce83394b1399bef58b902c6f3101711defe844631a67",
+    "width": 96,
+    "height": 96,
+    "id": "day24",
+    "name": "day24",
+    "renderer": "photo",
+    "file": "day24.png"
+  }
+}

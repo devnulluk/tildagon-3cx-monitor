@@ -18,5 +18,5 @@ int main(int argc,char** argv){
  }else if(scene=="urgent"||scene=="notification"){
  p.view=View::Notice;p.priority=scene=="urgent";p.kind=p.priority?"failure":"success";p.title=p.priority?"Storage warning":"Backup complete";p.body=p.priority?"Check the server. This alert stays until acknowledged.":"All files copied successfully.";p.progress=p.priority?-1:100;
  }else if(scene=="offline")p.view=View::Offline;
- Arduino_GFX g;render(g,p,s,ms,page,true,"192.0.2.20",false,false);g.save(argv[2]);
+ Arduino_GFX g;render(g,p,s,ms,page,true,"192.0.2.20",false,false);if(scene=="advent")photoAdvent(g,1,ms);g.save(argv[2]);
 }

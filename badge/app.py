@@ -31,6 +31,7 @@ from .clock_assets import ClockAssetStore
 from .astronomy import sky_snapshot
 from .astro_faces import draw_astro_face
 from .matrix import MatrixDisplay
+from .christmas_photo import ChristmasPhoto
 from .festive import lights as christmas_lights
 from .love import partner_call, partner_active, draw_love, draw_bunny, observe_profile, partner_led
 from .notifications import NotificationInbox, draw_notification, led_frame as notification_leds, urgent_eeh_colour
@@ -132,6 +133,7 @@ class ThreeCXMonitor(app.App):
                 pass
         self.controller = Controller(float(level), ring_brightness=float(ring_level))
         self.assets = ThemeAssetStore(self.config)
+        self.christmas_art = ChristmasPhoto()
         self.clock_art = ClockAssetStore()
         self.themes = ThemeManager(self.config, self.assets.catalog_entries())
         self.clock_style = self.config.get("clock_style", "original")
@@ -417,6 +419,7 @@ class ThreeCXMonitor(app.App):
                    photo_available=self.assets.photo_available()).get('id') == 'christmas'
                    and self.controller.live(self.clock_ms) and not self._phone_attention(self.clock_ms)
                    and not self.notifications.current(self.clock_ms) and not self.focus.active
+                   and all(m.get('state')=='idle' for m in self.controller.team())
                    and self.showcase is None and not self.demo_mode)
         frame = self.controller.led_frame(self._now())
         if festive:frame = christmas_lights(self.clock_ms,12,self.controller.ring_brightness)
@@ -829,7 +832,7 @@ class ThreeCXMonitor(app.App):
         return False
 
     def _device_report(self):
-        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.28.2',
+        return {'device':'spaceagon','boot':self._remote_boot,'seq':self._report_seq,'version':'0.28.3',
                 'ack':self._remote_ack,'settings':{
                 'ring_brightness':round(self.controller.ring_brightness*100), 'eeh_brightness':round(self.controller.eeh_brightness*100),
                 'matrix_brightness':round(self.matrix.call_brightness*100),'focus_brightness':round(self.matrix.focus_brightness*100),
@@ -1438,6 +1441,9 @@ class ThreeCXMonitor(app.App):
         def photo_draw(canvas, tick):
             return self.assets.draw_photo(canvas, tick, theme_id=asset_id)
         theme["photo_draw"] = photo_draw
+        def christmas_draw(canvas, selected_page, age):
+            return self.christmas_art.draw(canvas,selected_page,theme.get('advent_day'),age)
+        theme['christmas_draw']=christmas_draw
         render_theme = "photo" if self.assets.photo_available(asset_id) else theme["id"]
         # Independent dials own their full-screen background; skip outer
         # theme navigation chrome which would overlap the expanded face.
@@ -1453,6 +1459,7 @@ class ThreeCXMonitor(app.App):
         if page != self._idle_draw_page:
             self._idle_draw_page = page
             self._idle_entered_ms = now
+        theme["page_age_ms"]=max(0,now-self._idle_entered_ms)
         progress = max(0, min(1, (now - self._idle_entered_ms) / 240))
         ctx.save()
         if progress < 1:

@@ -4,7 +4,7 @@ A full-colour desk companion for a 3CX phone system, built for Spaceagon and com
 
 ![Animated theme selection, official simulator with synthetic data](docs/gallery/themes.gif)
 
-[Theme gallery and authoring guide](THEMES.md) · [Clock gallery](CLOCKS.md) · [On-device showcase](docs/SHOWCASE.md) · [Setup](docs/SETUP.md) · [Notifications](docs/NOTIFICATIONS.md) · [Spaceagon controls](docs/SPACEAGON.md) · [Astronomy sources and accuracy](docs/ASTRONOMY.md)
+[Photographic Christmas and animated Advent](docs/CHRISTMAS.md) � [Theme gallery and authoring guide](THEMES.md) · [Clock gallery](CLOCKS.md) · [On-device showcase](docs/SHOWCASE.md) · [Setup](docs/SETUP.md) · [Notifications](docs/NOTIFICATIONS.md) · [Spaceagon controls](docs/SPACEAGON.md) · [Astronomy sources and accuracy](docs/ASTRONOMY.md)
 
 ![Theme examples](docs/gallery/themes-contact-sheet.png)
 
