@@ -29,7 +29,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.14.1";
+static constexpr char VERSION[]="0.14.2";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -65,6 +65,8 @@ volatile Cue audioCue=Cue::Silent;
 volatile bool christmasRing=false;
 static std::string audioCustomId;
 static std::vector<std::string> cachedRingtones;
+static volatile int ringtoneHttp=0,ringtoneStage=0;
+static volatile uint32_t ringtoneBytes=0;
 static constexpr size_t FESTIVE_SAMPLES=79380;
 volatile bool photoCached=false;
 volatile uint32_t photoFrames=0;
@@ -105,7 +107,7 @@ static void provision(const String& line) {
   if(j["command"]=="presence_enable"){presence.enable(true);Serial.println("PRESENCE_ENABLED");return;}
   if(j["command"]=="status") {
     JsonDocument result;result["version"]=VERSION;result["wifi_connected"]=WiFi.status()==WL_CONNECTED;result["ip"]=WiFi.localIP().toString();result["display_ready"]=displayReady;result["audio_ready"]=audioReady;result["audio_filesystem"]=audioFsReady;result["audio_nonzero_samples"]=audioNonzeroSamples;result["audio_write_status"]=audioWriteStatus;result["audio_bytes_written"]=audioBytesWritten;result["audio_short_writes"]=audioShortWrites;result["test_tone_active"]=toneUntil&&int32_t(toneUntil-millis())>0;result["clock_ready"]=time(nullptr)>1700000000;
-    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;result["ringtone_cached"]=cachedRingtones.size();result["photo_cached"]=photoCached;result["photo_frames"]=photoFrames;xSemaphoreGive(stateLock);
+    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;result["ringtone_http"]=ringtoneHttp;result["ringtone_stage"]=ringtoneStage;result["ringtone_bytes"]=ringtoneBytes;result["ringtone_cached"]=cachedRingtones.size();result["photo_cached"]=photoCached;result["photo_frames"]=photoFrames;xSemaphoreGive(stateLock);
     auto ps=presence.status();result["presence_enabled"]=ps.enabled;result["phone_enrolled"]=ps.enrolled;result["phone_nearby"]=ps.nearby(millis());result["pairing"]=presence.pairing();
     Serial.print("SPACEPORT_STATUS ");serializeJson(result,Serial);Serial.println();return;
   }
@@ -186,14 +188,14 @@ static void ringtoneTask(void*){
   LittleFS.mkdir("/custom");
   for(const auto& id:wanted){
    xSemaphoreTake(stateLock,portMAX_DELAY);bool known=audioCached(id);xSemaphoreGive(stateLock);if(known||!validLogoId(id))continue;
-   String path=customPath(id);bool ok=LittleFS.exists(path);
+   ringtoneStage=1;String path=customPath(id);bool ok=LittleFS.exists(path);
    if(!ok&&http.begin(tls,origin+"/v1/state?ringtone="+String(id.c_str()))){
-    http.addHeader("Authorization","Bearer "+token);int code=http.GET(),n=http.getSize();
+    http.addHeader("Authorization","Bearer "+token);int code=http.GET(),n=http.getSize();ringtoneHttp=code;ringtoneStage=2;
     if(code==200&&n>=44&&n<=1800044){
      auto data=(uint8_t*)heap_caps_malloc(n,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
-     if(data){AudioDownload sink(data,n);bool valid=http.writeToStream(&sink)==n&&sink.used==size_t(n);uint8_t digest[32];char hash[65];
+     if(data){AudioDownload sink(data,n);bool valid=http.writeToStream(&sink)==n&&sink.used==size_t(n);ringtoneBytes=sink.used;ringtoneStage=3;uint8_t digest[32];char hash[65];
       if(valid){valid=mbedtls_sha256_ret(data,n,digest,0)==0;for(int i=0;i<32;i++)sprintf(hash+i*2,"%02x",digest[i]);valid=valid&&id==hash;}
-      if(valid){
+      if(valid){ringtoneStage=4;
        // Evict only cached custom audio, never bundled sounds or welcome audio.
        if(LittleFS.totalBytes()-LittleFS.usedBytes()<size_t(n)+262144){
         File dir=LittleFS.open("/custom");File f=dir.openNextFile();
@@ -207,7 +209,7 @@ static void ringtoneTask(void*){
     }
     http.end();tls.stop();
    }
-   if(ok){xSemaphoreTake(stateLock,portMAX_DELAY);if(!audioCached(id))cachedRingtones.push_back(id);xSemaphoreGive(stateLock);}
+   if(ok){ringtoneStage=5;xSemaphoreTake(stateLock,portMAX_DELAY);if(!audioCached(id))cachedRingtones.push_back(id);xSemaphoreGive(stateLock);}
   }
   vTaskDelay(pdMS_TO_TICKS(3000));
  }
@@ -231,7 +233,7 @@ static void photoTask(void*){
           if(http.GET()==200&&http.getSize()==259200){LogoResponse response((uint8_t*)buffer);ok=http.writeToStream(&response)==259200&&response.used==259200;}
           http.end();tls.stop();
         }
-        if(ok){xSemaphoreTake(stateLock,portMAX_DELAY);auto old=framePhoto;framePhoto=buffer;framePhotoId=wanted;photoCached=true;if(old)heap_caps_free(old);xSemaphoreGive(stateLock);}
+        if(ok){ringtoneStage=5;xSemaphoreTake(stateLock,portMAX_DELAY);auto old=framePhoto;framePhoto=buffer;framePhotoId=wanted;photoCached=true;if(old)heap_caps_free(old);xSemaphoreGive(stateLock);}
         else heap_caps_free(buffer);
       }
     }
@@ -452,6 +454,9 @@ static Presentation demoPresentation(uint32_t now) {
 }
 
 void setup() {
+  // TLS record buffers and large JSON allocations belong in PSRAM.
+  // DMA and FreeRTOS allocations still explicitly require internal memory.
+  if(psramFound())heap_caps_malloc_extmem_enable(4096);
   Serial.setRxBufferSize(8192);Serial.begin(115200);pinMode(0,INPUT_PULLUP);pinMode(5,OUTPUT);digitalWrite(5,LOW);
   prefs.begin("spaceport",true);ssid=prefs.getString("ssid");password=prefs.getString("password");origin=prefs.getString("origin");token=prefs.getString("token");ca=prefs.getString("ca");webKey=prefs.getString("web_key");partnerNumber=prefs.getString("partner");partnerName=prefs.getString("partner_name","Partner");partnerSurname=prefs.getString("partner_surname");brightness=constrain(prefs.getInt("brightness",50),5,100);volume=prefs.getInt("volume",20);priorityVolume=prefs.getInt("priority",35);permanentMute=prefs.getBool("muted",false);dailyWelcomeCall.lastDay=prefs.getUInt("whistle_day",0);prefs.end();
   configured=validOrigin(origin)&&token.length()>=16&&webKey.length()>=16;engine.muted=permanentMute;dashboard.muted=permanentMute;

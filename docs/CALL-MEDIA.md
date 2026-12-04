@@ -27,3 +27,5 @@ Enter an internal extension (or external number), choose an image and choose Fit
 ## Audio playback
 
 Custom files play natively at 44.1 kHz. Legacy 22.05 kHz files and the locally generated Christmas bells are interpolated, and the bell phrases are pre-rendered offline into PCM so startup and playback never run expensive synthesis. Bell note ends fade to zero; output has digital headroom. Audio DMA writes retry partial writes instead of discarding the remainder. These changes target clicks and underruns; speaker quality still needs an actual listening check.
+
+Large general-purpose allocations, including TLS record buffers, use the Waveshare's PSRAM; DMA and FreeRTOS allocations retain their internal-memory requirements. USB status exposes ringtone download HTTP status, byte count and cache stage for verification. Built-in flash is sufficient for a small library; additional storage does not replace download working memory.
