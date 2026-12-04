@@ -1,4 +1,5 @@
 #include "festive_audio.h"
+#include "festive_pcm.h"
 #include <cassert>
 #include <cstdio>
 using namespace spaceport;
@@ -11,6 +12,7 @@ int main(int argc,char** argv){
   assert(festiveBell(Cue::Direct,2.f,true)==0);
   assert(festiveBell(Cue::Direct,1.f,false)==0);
   for(int cue=1;cue<=8;cue++)for(int note=1;note<=8;note++)assert(std::fabs(festiveBell(Cue(cue),note*.225f-.00001f,true))<.001f);
+  for(int cue=1;cue<=8;cue++)for(int i=0;i<79380;i+=19)assert(std::fabs(cachedBell(cue,i)/24000.f-festiveBell(Cue(cue),i/22050.f,true))<.03f);
   if(argc>1){
     FILE* out=std::fopen(argv[1],"wb");assert(out);
     const uint32_t count=22050*9,bytes=count*2;

@@ -15,6 +15,7 @@
 #include "panel_init.h"
 #include "ui.h"
 #include "festive_audio.h"
+#include "festive_pcm.h"
 #include <mbedtls/sha256.h>
 #include "protocol.h"
 #include "presence.h"
@@ -28,7 +29,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.14.0";
+static constexpr char VERSION[]="0.14.1";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -64,7 +65,6 @@ volatile Cue audioCue=Cue::Silent;
 volatile bool christmasRing=false;
 static std::string audioCustomId;
 static std::vector<std::string> cachedRingtones;
-static int16_t* festivePcm=nullptr;
 static constexpr size_t FESTIVE_SAMPLES=79380;
 volatile bool photoCached=false;
 volatile uint32_t photoFrames=0;
@@ -308,12 +308,6 @@ static void audioTask(void*) {
   i2s_pin_config_t pins={};pins.mck_io_num=I2S_PIN_NO_CHANGE;pins.bck_io_num=48;pins.ws_io_num=38;pins.data_out_num=47;pins.data_in_num=I2S_PIN_NO_CHANGE;
   audioReady=i2s_driver_install(I2S_NUM_0,&conf,0,nullptr)==ESP_OK&&i2s_set_pin(I2S_NUM_0,&pins)==ESP_OK;
   if(audioReady){i2s_zero_dma_buffer(I2S_NUM_0);audioReady=i2s_set_sample_rates(I2S_NUM_0,44100)==ESP_OK;i2s_start(I2S_NUM_0);}
-  // Render bell PCM once; trig/exp synthesis never runs in the DMA hot path.
-  festivePcm=(int16_t*)heap_caps_malloc(9*FESTIVE_SAMPLES*sizeof(int16_t),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
-  if(festivePcm)for(int cue=1;cue<=8;cue++)for(size_t i=0;i<FESTIVE_SAMPLES;i++){
-    festivePcm[cue*FESTIVE_SAMPLES+i]=int16_t(festiveBell(Cue(cue),i/22050.f,true)*24000);
-    if(i%512==0)vTaskDelay(1);
-  }
   bool fsReady=LittleFS.begin(false,"/littlefs",10,"littlefs"); // Never format an existing filesystem on failure.
   audioFsReady=fsReady;
   File wav;bool wavReady=false;uint32_t wavRate=22050;
@@ -321,7 +315,7 @@ static void audioTask(void*) {
   for(;;) {
     if(toneUntil&&int32_t(toneUntil-millis())<=0)toneUntil=0;
     if(pipeUntil&&int32_t(pipeUntil-millis())<=0)pipeUntil=0;
-    Cue cue=audioCue;bool festive=christmasRing&&festivePcm;uint32_t start=audioStarted;std::string custom;
+    Cue cue=audioCue;bool festive=christmasRing;uint32_t start=audioStarted;std::string custom;
     xSemaphoreTake(stateLock,portMAX_DELAY);custom=audioCustomId;xSemaphoreGive(stateLock);
     if(start!=previousStart||custom!=previousCustom){position=0;previousStart=start;previousCustom=custom;wav.close();wavReady=false;
       static const char* names[]={"","direct","internal","queue","group","priority","partner","info","urgent"};
@@ -359,8 +353,8 @@ static void audioTask(void*) {
         }
       }
       else if(cue!=Cue::Silent&&festive&&(audioRepeat||t<.9f)){
-        size_t at=(position/2)%FESTIVE_SAMPLES;float v=festivePcm[int(cue)*FESTIVE_SAMPLES+at];
-        if(position&1)v=(v+festivePcm[int(cue)*FESTIVE_SAMPLES+(at+1)%FESTIVE_SAMPLES])*.5f;
+        size_t at=(position/2)%FESTIVE_SAMPLES;float v=cachedBell(int(cue),at);
+        if(position&1)v=(v+cachedBell(int(cue),(at+1)%FESTIVE_SAMPLES))*.5f;
         value=v/32768.f;
       }
       else if(cue!=Cue::Silent&&(audioRepeat||t<.9f)){

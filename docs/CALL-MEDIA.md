@@ -26,4 +26,4 @@ Enter an internal extension (or external number), choose an image and choose Fit
 
 ## Audio playback
 
-Custom files play natively at 44.1 kHz. Legacy 22.05 kHz files and the locally generated Christmas bells are interpolated, and the bell phrases are pre-rendered into PCM so expensive synthesis does not compete with playback. Bell note ends fade to zero; output has digital headroom. Audio DMA writes retry partial writes instead of discarding the remainder. These changes target clicks and underruns; speaker quality still needs an actual listening check.
+Custom files play natively at 44.1 kHz. Legacy 22.05 kHz files and the locally generated Christmas bells are interpolated, and the bell phrases are pre-rendered offline into PCM so startup and playback never run expensive synthesis. Bell note ends fade to zero; output has digital headroom. Audio DMA writes retry partial writes instead of discarding the remainder. These changes target clicks and underruns; speaker quality still needs an actual listening check.
