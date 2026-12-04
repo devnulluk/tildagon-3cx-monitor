@@ -25,12 +25,12 @@ Christmas incoming calls use locally synthesised, original bell phrases for diff
 
 [Listen to a quiet synthetic preview of four festive ringtone phrases](../companion/docs/christmas-ringtones.wav).
 
-Versions: Spaceagon 0.28.6; Waveshare 0.13.2; broker image 0.16.1.
+Versions: Spaceagon 0.28.6; Waveshare 0.13.3; broker image 0.16.1.
 
 
 ## Christmas bauble and matrix scene
 
-The countdown hangs inside a red-and-gold Christmas bauble with ribboned presents. The idle matrix shows a twinkling fir tree, presents and slow snowfall. It follows the matrix orientation setting used by focus sand and respects the configured matrix brightness. Calls, notifications, focus and away mode retain their existing priority.
+The countdown hangs inside a photographic ruby-glass Christmas bauble with warm window reflections and fine gold sparkle with ribboned presents. The idle matrix shows a twinkling fir tree, presents and slow snowfall. It follows the matrix orientation setting used by focus sand and respects the configured matrix brightness. Calls, notifications, focus and away mode retain their existing priority.
 
 ![Christmas bauble countdown](christmas-countdown.png)
 

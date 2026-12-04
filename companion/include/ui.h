@@ -9,6 +9,7 @@
 #include "christmas_pixels.h"
 #include "christmas_days.h"
 #include "christmas_sprites.h"
+#include "christmas_bauble.h"
 
 namespace spaceport {
 constexpr uint16_t SP_NAVY=0x0043, SP_CYAN=0x37df, SP_PINK=0xfb76, SP_GOLD=0xfe4a, SP_WHITE=0xefbf, SP_DIM=0x7452;
@@ -135,15 +136,8 @@ inline int sleepsUntilChristmas(time_t epoch){
 }
 inline void christmasCountdown(Arduino_GFX& g,time_t epoch){
   int sleeps=sleepsUntilChristmas(epoch);char n[12];snprintf(n,sizeof n,"%d",sleeps);
-  // A hanging glass bauble, with warm reflected light and ribboned gifts.
-  g.drawLine(180,67,180,91,SP_GOLD);
-  g.fillRoundRect(167,88,26,14,3,SP_GOLD);
-  g.fillCircle(180,163,70,0x3002);
-  g.fillCircle(180,160,66,0x7807);
-  g.fillCircle(180,155,60,0xa0e8);
-  g.drawCircle(180,160,66,SP_GOLD);
-  g.fillEllipse(145,133,6,16,0xe34e);
-  g.fillCircle(218,190,3,SP_GOLD);
+  // Photographic ruby glass with warm window and fairy-light reflections.
+  sprite(g,BAUBLE_RGB,BAUBLE_A,BAUBLE_W,BAUBLE_H,180-BAUBLE_W/2,53);
   if(sleeps){label(g,n,178,3,0xffbb,110);label(g,sleeps==1?"sleep until":"sleeps until",254,2,0xff7a,230);}
   else {label(g,"Merry",177,2,0xff7a,110);}
   label(g,"Christmas",290,3,0xff7a,275);
