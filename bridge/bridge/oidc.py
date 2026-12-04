@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import logging
 import os
 import secrets
 import time
@@ -168,6 +169,7 @@ class SignIn:
         if claims.get('azp', self.client_id) != self.client_id:
             raise ValueError('Invalid authorized party')
         if claims['preferred_username'] != self.username:
+            logging.getLogger(__name__).warning('OIDC callback rejected: account_not_allowed')
             return web.Response(text='This account is not allowed to access Spaceport.', status=403)
         if len(self.sessions) >= 128:
             return web.Response(text='Too many active sessions. Please try again later.', status=429)
@@ -222,6 +224,7 @@ if(signedIn){token='session';refresh().then(()=>{$('login').classList.add('hidde
                         return await self.callback(request)
                     return web.Response(status=405)
                 except (ValueError, KeyError, TypeError, jwt.PyJWTError, aiohttp.ClientError, TimeoutError):
+                    logging.getLogger(__name__).warning('OIDC callback rejected: verification_failed')
                     return web.Response(text='Sign-in could not be verified. Please start again.', status=502)
             authenticated = self.authenticated(request)
             if '/api/' in path:
