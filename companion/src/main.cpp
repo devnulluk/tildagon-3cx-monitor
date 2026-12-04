@@ -16,6 +16,7 @@
 #include "ui.h"
 #include "festive_audio.h"
 #include "festive_pcm.h"
+#include "audio_cache.h"
 #include <mbedtls/sha256.h>
 #include <mbedtls/platform.h>
 #include "protocol.h"
@@ -30,7 +31,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.14.3";
+static constexpr char VERSION[]="0.14.4";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -108,7 +109,7 @@ static void provision(const String& line) {
   if(j["command"]=="presence_enable"){presence.enable(true);Serial.println("PRESENCE_ENABLED");return;}
   if(j["command"]=="status") {
     JsonDocument result;result["version"]=VERSION;result["wifi_connected"]=WiFi.status()==WL_CONNECTED;result["ip"]=WiFi.localIP().toString();result["display_ready"]=displayReady;result["audio_ready"]=audioReady;result["audio_filesystem"]=audioFsReady;result["audio_nonzero_samples"]=audioNonzeroSamples;result["audio_write_status"]=audioWriteStatus;result["audio_bytes_written"]=audioBytesWritten;result["audio_short_writes"]=audioShortWrites;result["test_tone_active"]=toneUntil&&int32_t(toneUntil-millis())>0;result["clock_ready"]=time(nullptr)>1700000000;
-    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;result["ringtone_expected"]=ringtoneExpected;result["ringtone_http"]=ringtoneHttp;result["ringtone_stage"]=ringtoneStage;result["ringtone_bytes"]=ringtoneBytes;result["ringtone_cached"]=cachedRingtones.size();result["photo_cached"]=photoCached;result["photo_frames"]=photoFrames;xSemaphoreGive(stateLock);
+    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;result["audio_fs_total"]=audioFsReady?LittleFS.totalBytes():0;result["audio_fs_used"]=audioFsReady?LittleFS.usedBytes():0;result["ringtone_expected"]=ringtoneExpected;result["ringtone_http"]=ringtoneHttp;result["ringtone_stage"]=ringtoneStage;result["ringtone_bytes"]=ringtoneBytes;result["ringtone_cached"]=cachedRingtones.size();result["photo_cached"]=photoCached;result["photo_frames"]=photoFrames;xSemaphoreGive(stateLock);
     auto ps=presence.status();result["presence_enabled"]=ps.enabled;result["phone_enrolled"]=ps.enrolled;result["phone_nearby"]=ps.nearby(millis());result["pairing"]=presence.pairing();
     Serial.print("SPACEPORT_STATUS ");serializeJson(result,Serial);Serial.println();return;
   }
@@ -175,7 +176,7 @@ class AudioDownload : public Stream {
  size_t write(const uint8_t* data,size_t n) override{if(n>capacity-used)return 0;memcpy(buffer+used,data,n);used+=n;return n;}
  int available() override{return 0;}int read() override{return -1;}int peek() override{return -1;}void flush() override{}
 };
-static String customPath(const std::string& id){return String("/custom/")+id.c_str()+".wav";}
+static String customPath(const std::string& id){return String(audioCachePath(id).c_str());}
 static bool audioCached(const std::string& id){return std::find(cachedRingtones.begin(),cachedRingtones.end(),id)!=cachedRingtones.end();}
 static void ringtoneTask(void*){
  WiFiClientSecure tls;tls.setCACert(ca.c_str());tls.setHandshakeTimeout(4);HTTPClient http;http.setConnectTimeout(1500);http.setTimeout(4000);http.setReuse(false);
