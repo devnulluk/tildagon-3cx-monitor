@@ -20,8 +20,8 @@ inline float festiveBell(Cue cue,float time,bool repeat){
   };
   const int step=std::min(7,int(phrase/.225f));
   const float within=std::fmod(phrase,.225f),f=notes[int(cue)][step];
-  const float attack=std::min(1.f,within/.006f),decay=std::exp(-within*13.f);
-  const float angle=time*6.2831853f*f;
+  const float attack=std::min(1.f,within/.006f),decay=std::exp(-within*13.f)*std::min(1.f,(.225f-within)/.012f);
+  const float angle=within*6.2831853f*f;
   return .68f*attack*decay*(std::sin(angle)+.28f*std::sin(angle*2.76f)+.12f*std::sin(angle*4.07f));
 }
 }

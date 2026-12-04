@@ -15,6 +15,7 @@
 #include "panel_init.h"
 #include "ui.h"
 #include "festive_audio.h"
+#include <mbedtls/sha256.h>
 #include "protocol.h"
 #include "presence.h"
 #include "welcome_call.h"
@@ -27,7 +28,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.13.4";
+static constexpr char VERSION[]="0.14.0";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -61,6 +62,10 @@ class SpaceportCanvas : public Arduino_Canvas {
 SpaceportCanvas screen;
 volatile Cue audioCue=Cue::Silent;
 volatile bool christmasRing=false;
+static std::string audioCustomId;
+static std::vector<std::string> cachedRingtones;
+static int16_t* festivePcm=nullptr;
+static constexpr size_t FESTIVE_SAMPLES=79380;
 volatile bool photoCached=false;
 volatile uint32_t photoFrames=0;
 static std::string photoShown;
@@ -100,7 +105,7 @@ static void provision(const String& line) {
   if(j["command"]=="presence_enable"){presence.enable(true);Serial.println("PRESENCE_ENABLED");return;}
   if(j["command"]=="status") {
     JsonDocument result;result["version"]=VERSION;result["wifi_connected"]=WiFi.status()==WL_CONNECTED;result["ip"]=WiFi.localIP().toString();result["display_ready"]=displayReady;result["audio_ready"]=audioReady;result["audio_filesystem"]=audioFsReady;result["audio_nonzero_samples"]=audioNonzeroSamples;result["audio_write_status"]=audioWriteStatus;result["audio_bytes_written"]=audioBytesWritten;result["audio_short_writes"]=audioShortWrites;result["test_tone_active"]=toneUntil&&int32_t(toneUntil-millis())>0;result["clock_ready"]=time(nullptr)>1700000000;
-    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;result["photo_cached"]=photoCached;result["photo_frames"]=photoFrames;xSemaphoreGive(stateLock);
+    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;result["ringtone_cached"]=cachedRingtones.size();result["photo_cached"]=photoCached;result["photo_frames"]=photoFrames;xSemaphoreGive(stateLock);
     auto ps=presence.status();result["presence_enabled"]=ps.enabled;result["phone_enrolled"]=ps.enrolled;result["phone_nearby"]=ps.nearby(millis());result["pairing"]=presence.pairing();
     Serial.print("SPACEPORT_STATUS ");serializeJson(result,Serial);Serial.println();return;
   }
@@ -160,6 +165,53 @@ static size_t photoIndex(const Snapshot& s,uint32_t now){
   int pages=dashboardPages(time(nullptr),s.calendarEnabled,true);
   return s.photoIds.empty()?0:(now/(uint32_t(pages)*15000))%s.photoIds.size();
 }
+class AudioDownload : public Stream {
+ public:uint8_t* buffer;size_t capacity,used=0;
+ AudioDownload(uint8_t* b,size_t n):buffer(b),capacity(n){}
+ size_t write(uint8_t b) override{return write(&b,1);}
+ size_t write(const uint8_t* data,size_t n) override{if(n>capacity-used)return 0;memcpy(buffer+used,data,n);used+=n;return n;}
+ int available() override{return 0;}int read() override{return -1;}int peek() override{return -1;}void flush() override{}
+};
+static String customPath(const std::string& id){return String("/custom/")+id.c_str()+".wav";}
+static bool audioCached(const std::string& id){return std::find(cachedRingtones.begin(),cachedRingtones.end(),id)!=cachedRingtones.end();}
+static void ringtoneTask(void*){
+ WiFiClientSecure tls;tls.setCACert(ca.c_str());tls.setHandshakeTimeout(4);HTTPClient http;http.setConnectTimeout(1500);http.setTimeout(4000);http.setReuse(false);
+ for(;;){
+  if(!audioFsReady||!configured||WiFi.status()!=WL_CONNECTED){vTaskDelay(pdMS_TO_TICKS(2000));continue;}
+  std::vector<std::string> wanted;std::string playing;bool busy=false;
+  xSemaphoreTake(stateLock,portMAX_DELAY);playing=audioCustomId;
+  for(const auto& c:latest.calls)if(active(c)){busy=true;if(validLogoId(c.ringtoneId))wanted.push_back(c.ringtoneId);}
+  if(!busy)for(const auto& id:latest.ringtoneIds)if(wanted.size()<3)wanted.push_back(id);
+  xSemaphoreGive(stateLock);
+  LittleFS.mkdir("/custom");
+  for(const auto& id:wanted){
+   xSemaphoreTake(stateLock,portMAX_DELAY);bool known=audioCached(id);xSemaphoreGive(stateLock);if(known||!validLogoId(id))continue;
+   String path=customPath(id);bool ok=LittleFS.exists(path);
+   if(!ok&&http.begin(tls,origin+"/v1/state?ringtone="+String(id.c_str()))){
+    http.addHeader("Authorization","Bearer "+token);int code=http.GET(),n=http.getSize();
+    if(code==200&&n>=44&&n<=1800044){
+     auto data=(uint8_t*)heap_caps_malloc(n,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+     if(data){AudioDownload sink(data,n);bool valid=http.writeToStream(&sink)==n&&sink.used==size_t(n);uint8_t digest[32];char hash[65];
+      if(valid){valid=mbedtls_sha256_ret(data,n,digest,0)==0;for(int i=0;i<32;i++)sprintf(hash+i*2,"%02x",digest[i]);valid=valid&&id==hash;}
+      if(valid){
+       // Evict only cached custom audio, never bundled sounds or welcome audio.
+       if(LittleFS.totalBytes()-LittleFS.usedBytes()<size_t(n)+262144){
+        File dir=LittleFS.open("/custom");File f=dir.openNextFile();
+        while(f){String old=f.path();f.close();bool protect=old==customPath(playing);for(const auto& keep:wanted)if(old==customPath(keep))protect=true;
+         if(!protect){LittleFS.remove(old);xSemaphoreTake(stateLock,portMAX_DELAY);cachedRingtones.erase(std::remove_if(cachedRingtones.begin(),cachedRingtones.end(),[&](const std::string& v){return old==customPath(v);}),cachedRingtones.end());xSemaphoreGive(stateLock);}f=dir.openNextFile();}
+       }
+       if(LittleFS.totalBytes()-LittleFS.usedBytes()>=size_t(n)+262144){String tmp=path+".tmp";File f=LittleFS.open(tmp,"w");ok=f&&f.write(data,n)==size_t(n);f.close();if(ok)ok=LittleFS.rename(tmp,path);if(!ok)LittleFS.remove(tmp);}
+      }
+      heap_caps_free(data);
+     }
+    }
+    http.end();tls.stop();
+   }
+   if(ok){xSemaphoreTake(stateLock,portMAX_DELAY);if(!audioCached(id))cachedRingtones.push_back(id);xSemaphoreGive(stateLock);}
+  }
+  vTaskDelay(pdMS_TO_TICKS(3000));
+ }
+}
 static void photoTask(void*){
   WiFiClientSecure tls;tls.setCACert(ca.c_str());tls.setHandshakeTimeout(4);
   HTTPClient http;http.setTimeout(2500);http.setConnectTimeout(1500);http.setReuse(false);
@@ -199,7 +251,7 @@ static bool drawCallerLogo(const Presentation& phone,const Snapshot& snapshot){
  xSemaphoreTake(stateLock,portMAX_DELAY);bool ready=callerLogo&&callerLogoId==call->logoId;
  if(ready)screen.draw16bitRGBBitmap(0,0,callerLogo,360,360);xSemaphoreGive(stateLock);
  if(!ready)return false;
- screen.fillRoundRect(72,13,216,27,10,SP_NAVY);label(screen,"INCOMING CALL",33,1,SP_CYAN,200);
+ screen.fillRoundRect(72,13,216,27,10,SP_NAVY);label(screen,phone.view==View::Ringing?"INCOMING CALL":phone.body,33,1,SP_CYAN,200);
  screen.fillRoundRect(28,286,304,49,12,SP_NAVY);label(screen,call->name.empty()?call->number:call->name,317,2,SP_WHITE,282);
  return true;
 }
@@ -236,7 +288,7 @@ static void networkTask(void*) {
           lastReport=millis();JsonDocument report;report["device"]="waveshare";report["boot"]=reportBoot;report["seq"]=++reportSeq;report["version"]=VERSION;
           xSemaphoreTake(stateLock,portMAX_DELAY);
           auto settings=report["settings"].to<JsonObject>();settings["volume"]=volume;settings["priority_volume"]=priorityVolume;settings["brightness"]=brightness;settings["muted"]=permanentMute;settings["demo"]=demo;settings["page"]=page;settings["frame_counter"]=renderCounter;settings["presence_enabled"]=presence.status().enabled;settings["phone_nearby"]=presence.allows();
-          settings["partner_revision"]=latest.partnerRevision;settings["photo_cached"]=photoCached;settings["photo_frames"]=photoFrames;settings["photo_shown"]=photoShown;
+          settings["ringtone_cached"]=cachedRingtones.size();settings["partner_revision"]=latest.partnerRevision;settings["photo_cached"]=photoCached;settings["photo_frames"]=photoFrames;settings["photo_shown"]=photoShown;
           if(!reportedCommand.empty()){report["ack"]["id"]=reportedCommand;report["ack"]["status"]=reportedCommandStatus;}
           xSemaphoreGive(stateLock);String json;serializeJson(report,json);
           if(http.begin(tls,origin+"/v1/state")){http.addHeader("Authorization","Bearer "+token);http.addHeader("Content-Type","application/json");networkReportStatus=http.POST(json);BoundedResponse reply;http.writeToStream(&reply);http.end();}
@@ -256,80 +308,94 @@ static void audioTask(void*) {
   i2s_pin_config_t pins={};pins.mck_io_num=I2S_PIN_NO_CHANGE;pins.bck_io_num=48;pins.ws_io_num=38;pins.data_out_num=47;pins.data_in_num=I2S_PIN_NO_CHANGE;
   audioReady=i2s_driver_install(I2S_NUM_0,&conf,0,nullptr)==ESP_OK&&i2s_set_pin(I2S_NUM_0,&pins)==ESP_OK;
   if(audioReady){i2s_zero_dma_buffer(I2S_NUM_0);audioReady=i2s_set_sample_rates(I2S_NUM_0,44100)==ESP_OK;i2s_start(I2S_NUM_0);}
+  // Render bell PCM once; trig/exp synthesis never runs in the DMA hot path.
+  festivePcm=(int16_t*)heap_caps_malloc(9*FESTIVE_SAMPLES*sizeof(int16_t),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+  if(festivePcm)for(int cue=1;cue<=8;cue++)for(size_t i=0;i<FESTIVE_SAMPLES;i++){
+    festivePcm[cue*FESTIVE_SAMPLES+i]=int16_t(festiveBell(Cue(cue),i/22050.f,true)*24000);
+    if(i%512==0)vTaskDelay(1);
+  }
   bool fsReady=LittleFS.begin(false,"/littlefs",10,"littlefs"); // Never format an existing filesystem on failure.
   audioFsReady=fsReady;
-  File wav;bool wavReady=false;
-  static int16_t samples[1024];uint8_t pcm[512];uint32_t position=0,previousStart=0,lastPipeStart=0,pipePosition=0;
+  File wav;bool wavReady=false;uint32_t wavRate=22050;
+  static int16_t samples[1024];uint8_t pcm[1024];uint32_t position=0,previousStart=0,lastPipeStart=0,pipePosition=0;std::string previousCustom;
   for(;;) {
     if(toneUntil&&int32_t(toneUntil-millis())<=0)toneUntil=0;
     if(pipeUntil&&int32_t(pipeUntil-millis())<=0)pipeUntil=0;
-    Cue cue=audioCue;bool festive=christmasRing;uint32_t start=audioStarted;
-    if(start!=previousStart){position=0;previousStart=start;wav.close();wavReady=false;
+    Cue cue=audioCue;bool festive=christmasRing&&festivePcm;uint32_t start=audioStarted;std::string custom;
+    xSemaphoreTake(stateLock,portMAX_DELAY);custom=audioCustomId;xSemaphoreGive(stateLock);
+    if(start!=previousStart||custom!=previousCustom){position=0;previousStart=start;previousCustom=custom;wav.close();wavReady=false;
       static const char* names[]={"","direct","internal","queue","group","priority","partner","info","urgent"};
-      if(fsReady&&cue!=Cue::Silent&&!festive){wav=LittleFS.open(String("/sounds/")+names[int(cue)]+".wav","r");
-        uint8_t h[44];if(wav&&wav.read(h,44)==44&&memcmp(h,"RIFF",4)==0&&memcmp(h+8,"WAVEfmt ",8)==0&&h[16]==16&&h[20]==1&&h[22]==1&&h[24]==0x22&&h[25]==0x56&&h[34]==16&&memcmp(h+36,"data",4)==0)wavReady=true;
-      }
-    }
-    size_t pcmBytes=0;
-    if(cue!=Cue::Silent&&wavReady) {
-      while(pcmBytes<sizeof(pcm)) {
-        size_t got=wav.read(pcm+pcmBytes,sizeof(pcm)-pcmBytes);pcmBytes+=got;
-        if(pcmBytes==sizeof(pcm)||!audioRepeat)break;
-        if(!got&&wav.size()<=44)break;
-        if(!wav.seek(44))break;
-      }
-    }
-    uint32_t nonzero=0;
-    uint32_t blockNow=millis();bool pipeActive=pipeUntil&&int32_t(pipeUntil-blockNow)>0&&cue==Cue::Silent&&!permanentMute&&presenceAudioAllowed;
-    if(pipeStarted!=lastPipeStart){lastPipeStart=pipeStarted;pipePosition=0;}
-    float pipeTime=pipePosition/22050.f;
-    for(int i=0;i<256;i++,position++) {
-      float value=0,t=position/22050.0f;
-      if(toneUntil&&int32_t(toneUntil-millis())>0&&!permanentMute)value=sinf(t*6.2831853f*toneHz);
-      else if(pipeActive){
-#ifdef PRIVATE_WELCOME_PCM
-        uint32_t at=(pipePosition+i)*2;
-        if(at+1<sizeof(WELCOME_PCM))value=int16_t(uint16_t(WELCOME_PCM[at])|(uint16_t(WELCOME_PCM[at+1])<<8))/32768.f;
-#else
-        value=welcomePipe(pipeTime+i/22050.f);
-#endif
-      }
-      else if(cue!=Cue::Silent&&festive)value=festiveBell(cue,t,audioRepeat);
-      else if(cue!=Cue::Silent&&wavReady) {
-        if(size_t(i*2+1)<pcmBytes)value=int16_t(uint16_t(pcm[i*2])|(uint16_t(pcm[i*2+1])<<8))/12000.f;
-      } else if(cue!=Cue::Silent&&(audioRepeat||t<.9f)) {
-        static const float tunes[9][4]={{0,0,0,0},{523,659,784,659},{440,660,440,660},{587,740,880,740},{440,554,659,554},{880,1109,1320,1109},{659,784,988,1175},{784,1047,0,0},{440,554,440,554}};
-        int row=int(cue);int note=int(t/.18f)%4;
-        float within=fmodf(t,.18f),phrase=fmodf(t,2.8f);
-        float f=tunes[row][note];
-        if(f>0&&within<.15f&&(phrase<1.3f||!audioRepeat)) {
-          float envelope=fminf(1.f,within/.012f)*fminf(1.f,(.15f-within)/.04f);
-          value=(sinf(t*6.2831853f*f)+.18f*sinf(t*6.2831853f*f*2))*envelope;
+      if(fsReady&&cue!=Cue::Silent&&(!festive||!custom.empty())){
+        wav=LittleFS.open(custom.empty()?String("/sounds/")+names[int(cue)]+".wav":customPath(custom),"r");
+        uint8_t h[44];if(wav&&wav.read(h,44)==44&&memcmp(h,"RIFF",4)==0&&memcmp(h+8,"WAVEfmt ",8)==0&&h[16]==16&&h[20]==1&&h[22]==1&&h[34]==16&&memcmp(h+36,"data",4)==0){
+          wavRate=uint32_t(h[24])|(uint32_t(h[25])<<8)|(uint32_t(h[26])<<16)|(uint32_t(h[27])<<24);wavReady=wavRate==22050||wavRate==44100;
         }
       }
-      if(!presenceAudioAllowed)value=0;
-      int16_t v=int16_t(value*12000.f*audioVolume/100.f);if(v)nonzero++;// Duplicate each 22.05kHz source sample into two 44.1kHz frames.
-      int16_t left=v,right=v;
-      if(toneUntil){if(toneChannel==1)right=0;else if(toneChannel==2)left=0;else if(toneChannel==3)right=-right;}
-      for(int repeat=0;repeat<2;repeat++){samples[i*4+repeat*2]=left;samples[i*4+repeat*2+1]=right;}
     }
-    if(pipeActive)pipePosition+=256;
-    audioNonzeroSamples+=nonzero;size_t written=0;if(audioReady){audioWriteStatus=i2s_write(I2S_NUM_0,samples,sizeof(samples),&written,pdMS_TO_TICKS(50));audioBytesWritten+=written;if(written<sizeof(samples))audioShortWrites++;}else vTaskDelay(pdMS_TO_TICKS(12));
+    size_t pcmBytes=0,needed=wavRate==44100?1024:512;
+    if(cue!=Cue::Silent&&wavReady)while(pcmBytes<needed){
+      size_t got=wav.read(pcm+pcmBytes,needed-pcmBytes);pcmBytes+=got;
+      if(pcmBytes==needed||!audioRepeat)break;
+      if(!got&&wav.size()<=44)break;if(!wav.seek(44))break;
+    }
+    uint32_t nonzero=0,blockNow=millis();bool pipeActive=pipeUntil&&int32_t(pipeUntil-blockNow)>0&&cue==Cue::Silent&&!permanentMute&&presenceAudioAllowed;
+    if(pipeStarted!=lastPipeStart){lastPipeStart=pipeStarted;pipePosition=0;}
+    for(int i=0;i<512;i++,position++) {
+      float value=0,t=position/44100.f;
+      if(toneUntil&&int32_t(toneUntil-millis())>0&&!permanentMute)value=sinf(t*6.2831853f*toneHz)*.6f;
+      else if(pipeActive){
+#ifdef PRIVATE_WELCOME_PCM
+        uint32_t at=((pipePosition+i)/2)*2;
+        if(at+1<sizeof(WELCOME_PCM))value=int16_t(uint16_t(WELCOME_PCM[at])|(uint16_t(WELCOME_PCM[at+1])<<8))/32768.f;
+#else
+        value=welcomePipe((pipePosition+i)/44100.f);
+#endif
+      }
+      else if(cue!=Cue::Silent&&wavReady){
+        size_t at=size_t(wavRate==44100?i:i/2)*2;
+        if(at+1<pcmBytes){float first=int16_t(uint16_t(pcm[at])|(uint16_t(pcm[at+1])<<8));
+          if(wavRate==22050&&(i&1)&&at+3<pcmBytes)first=(first+int16_t(uint16_t(pcm[at+2])|(uint16_t(pcm[at+3])<<8)))*.5f;
+          value=first/32768.f;
+        }
+      }
+      else if(cue!=Cue::Silent&&festive&&(audioRepeat||t<.9f)){
+        size_t at=(position/2)%FESTIVE_SAMPLES;float v=festivePcm[int(cue)*FESTIVE_SAMPLES+at];
+        if(position&1)v=(v+festivePcm[int(cue)*FESTIVE_SAMPLES+(at+1)%FESTIVE_SAMPLES])*.5f;
+        value=v/32768.f;
+      }
+      else if(cue!=Cue::Silent&&(audioRepeat||t<.9f)){
+        static const float tunes[9][4]={{0,0,0,0},{523,659,784,659},{440,660,440,660},{587,740,880,740},{440,554,659,554},{880,1109,1320,1109},{659,784,988,1175},{784,1047,0,0},{440,554,440,554}};
+        float within=fmodf(t,.18f),f=tunes[int(cue)][int(t/.18f)%4];
+        if(f>0&&within<.15f&&(fmodf(t,2.8f)<1.3f||!audioRepeat))value=sinf(within*6.2831853f*f)*fminf(1.f,within/.012f)*fminf(1.f,(.15f-within)/.04f)*.6f;
+      }
+      if(!presenceAudioAllowed||permanentMute)value=0;
+      int16_t v=int16_t(std::max(-30000.f,std::min(30000.f,value*24000.f*audioVolume/100.f)));if(v)nonzero++;
+      int16_t left=v,right=v;if(toneUntil){if(toneChannel==1)right=0;else if(toneChannel==2)left=0;else if(toneChannel==3)right=-right;}
+      samples[i*2]=left;samples[i*2+1]=right;
+    }
+    if(pipeActive)pipePosition+=512;audioNonzeroSamples+=nonzero;
+    size_t offset=0;if(audioReady)while(offset<sizeof(samples)){
+      size_t written=0;audioWriteStatus=i2s_write(I2S_NUM_0,(uint8_t*)samples+offset,sizeof(samples)-offset,&written,pdMS_TO_TICKS(50));audioBytesWritten+=written;
+      if(written<sizeof(samples)-offset)audioShortWrites++;offset+=written;
+      if(audioWriteStatus!=ESP_OK||!written)break;
+    }else vTaskDelay(pdMS_TO_TICKS(12));
   }
 }
 
 static void setSound(const Presentation& p) {
   if(p.view==View::Ringing)toneUntil=0;
   if(p.view==View::Ringing||p.view==View::Call||p.view==View::Notice)pipeUntil=0;
-  static std::string lastId;static Cue last=Cue::Silent;static bool lastFestive=false;
-  bool wantFestive=christmas(time(nullptr))&&p.view==View::Ringing&&p.cue!=Cue::Silent;
+  static std::string lastId;static Cue last=Cue::Silent;static bool lastFestive=false;static std::string lastCustom;
+  std::string custom;
+  xSemaphoreTake(stateLock,portMAX_DELAY);if(p.cue!=Cue::Silent&&validLogoId(p.ringtoneId)&&audioCached(p.ringtoneId))custom=p.ringtoneId;xSemaphoreGive(stateLock);
+  bool wantFestive=custom.empty()&&christmas(time(nullptr))&&p.view==View::Ringing&&p.cue!=Cue::Silent;
   if(!presence.allows()||permanentMute||(demo&&!demoAudio&&!p.priority)) {pipeUntil=0;audioCue=Cue::Silent;christmasRing=false;lastFestive=false;last=Cue::Silent;lastId=p.id;return;}
   if(p.view==View::Notice&&p.id==lastId&&p.cue==Cue::Silent) {
     if(millis()-audioStarted>900)audioCue=Cue::Silent;
     return;
   }
   const int desiredVolume=p.volumeOverride>=0?std::max(0,std::min(75,p.volumeOverride)):p.priority?priorityVolume:volume;
-  if(p.cue!=last||p.id!=lastId||audioVolume!=desiredVolume||wantFestive!=lastFestive) {christmasRing=wantFestive;lastFestive=wantFestive;audioCue=Cue::Silent;audioStarted=millis();audioRepeat=p.view==View::Ringing;
+  if(p.cue!=last||p.id!=lastId||audioVolume!=desiredVolume||wantFestive!=lastFestive||custom!=lastCustom) {xSemaphoreTake(stateLock,portMAX_DELAY);audioCustomId=custom;xSemaphoreGive(stateLock);lastCustom=custom;christmasRing=wantFestive;lastFestive=wantFestive;audioCue=Cue::Silent;audioStarted=millis();audioRepeat=p.view==View::Ringing;
     audioVolume=desiredVolume;audioCue=p.cue;last=p.cue;lastId=p.id;}
 }
 
@@ -377,7 +443,7 @@ static void webSetup() {
     else if(a=="live"){demo=false;audioCue=Cue::Silent;}
     else if(a=="test_tone"){pipeUntil=0;audioCue=Cue::Silent;audioStarted=millis();audioVolume=35;toneHz=constrain(j["value"]|440,100,2000);toneChannel=constrain(j["channel"]|0,0,3);toneUntil=millis()+60000;}
     else if(a=="stop_tone"){toneUntil=0;pipeUntil=0;audioCue=Cue::Silent;}
-    else if(a=="test"){toneUntil=0;pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=christmas(time(nullptr));audioCue=Cue::Info;}
+    else if(a=="test"){toneUntil=0;pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=christmas(time(nullptr));audioCustomId.clear();audioCue=Cue::Info;}
     else {xSemaphoreGive(stateLock);web.send(400);return;}
     xSemaphoreGive(stateLock);
     prefs.begin("spaceport",false);prefs.putInt("brightness",brightness);prefs.putInt("volume",volume);prefs.putInt("priority",priorityVolume);prefs.putBool("muted",permanentMute);prefs.end();web.send(200,"application/json","{\"ok\":true}");
@@ -403,6 +469,7 @@ void setup() {
   WiFi.mode(WIFI_STA);WiFi.setHostname("spaceport");if(configured)WiFi.begin(ssid.c_str(),password.c_str());
   configTzTime("GMT0BST,M3.5.0/1,M10.5.0","pool.ntp.org","time.cloudflare.com");
   xTaskCreatePinnedToCore(networkTask,"network",16384,nullptr,1,nullptr,0);
+  xTaskCreatePinnedToCore(ringtoneTask,"ringtones",12288,nullptr,1,nullptr,1);
   xTaskCreatePinnedToCore(photoTask,"photos",12288,nullptr,1,nullptr,0);
   presence.begin();
   prefs.begin("presence",false);presenceReadKey=prefs.getString("read_key");
@@ -414,6 +481,7 @@ void loop() {
   static std::string lastRemoteCommand;
   xSemaphoreTake(stateLock,portMAX_DELAY);
   if(latest.commandExpires>time(nullptr)&&!latest.commandId.empty()&&latest.commandId!=lastRemoteCommand){
+    bool commandAccepted=true;
     lastRemoteCommand=latest.commandId;const auto& a=latest.commandAction;int value=latest.commandValue;
     auto p=dashboard.present(millis());
     if(a=="volume")volume=constrain(value,0,75);
@@ -426,9 +494,15 @@ void loop() {
     else if(a=="page"){page=(page+1)%dashboardPages(time(nullptr),latest.calendarEnabled,!latest.photoIds.empty());manualPage=true;manualPageAt=millis();}
     else if(a=="demo"){demo=true;demoAudio=false;demoSince=millis();}
     else if(a=="live")demo=false;
-    else if(a=="test"){toneUntil=0;pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=christmas(time(nullptr));audioCue=Cue::Info;}
+    else if(a=="ringtone_test"){
+      bool onCall=false;for(const auto& call:latest.calls)if(active(call))onCall=true;
+      if(!onCall&&validLogoId(latest.commandText)&&audioCached(latest.commandText)){
+        toneUntil=pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=false;audioCustomId=latest.commandText;audioCue=Cue::Info;
+      }else commandAccepted=false;
+    }
+    else if(a=="test"){toneUntil=0;pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=christmas(time(nullptr));audioCustomId.clear();audioCue=Cue::Info;}
     prefs.begin("spaceport",false);prefs.putInt("brightness",brightness);prefs.putInt("volume",volume);prefs.putInt("priority",priorityVolume);prefs.putBool("muted",permanentMute);prefs.end();
-    reportedCommand=lastRemoteCommand;reportedCommandStatus="applied";
+    reportedCommand=lastRemoteCommand;reportedCommandStatus=commandAccepted?"applied":"rejected";
   }
   xSemaphoreGive(stateLock);
   while(Serial.available()) {char c=Serial.read();if(c=='\n'){provision(serialLine);serialLine="";}else if(c!='\r'){if(serialLine.length()<8192)serialLine+=c;else serialLine="";}}
@@ -469,7 +543,7 @@ void loop() {
     ledcWrite(0,(away?std::min(brightness,15):brightness)*255/100);
     if(displayReady&&away){screen.fillScreen(0);screen.drawRoundRect(157,130,46,37,7,SP_CYAN);screen.drawCircle(180,127,15,SP_CYAN);screen.fillRect(154,131,52,12,0);screen.drawRoundRect(157,137,46,37,7,SP_CYAN);label(screen,"AWAY",213,3,SP_WHITE);label(screen,"PHONE NOT NEARBY",250,1,SP_CYAN);screen.flush();}
     else if(displayReady&&welcomeUntil&&int32_t(welcomeUntil-now)>0){renderWelcome(screen,now);screen.flush();}
-    else if(displayReady&&phone.view==View::Ringing&&(!p.priority||phone.priority)&&drawCallerLogo(phone,s)){screen.flush();}
+    else if(displayReady&&(phone.view==View::Ringing||phone.view==View::Call)&&(!p.priority||phone.priority)&&drawCallerLogo(phone,s)){screen.flush();}
     else if(displayReady&&p.view==View::Idle&&!s.photoIds.empty()&&idlePage==dashboardPages(time(nullptr),s.calendarEnabled)&&drawFramePhoto(s,now)){screen.flush();}
     else if(displayReady){render(screen,p,s,now,idlePage,configured,(presence.status().enabled?String(""):WiFi.localIP().toString()).c_str(),permanentMute,demo);screen.flush();}
   }

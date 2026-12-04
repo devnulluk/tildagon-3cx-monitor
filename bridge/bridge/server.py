@@ -136,6 +136,13 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
         from .logos import Logos
         logo_store = Logos(caller_book)
 
+    from .call_media import CallMedia
+    media = CallMedia(os.environ.get('CALL_MEDIA_DB','/data/call-media.sqlite3')) if not demo and os.environ.get('ADMIN_TOKEN') else None
+    if media:
+        async def media_lifetime(app):
+            yield
+            media.close()
+
     async def state(request):
         if token:
             expected = "Bearer " + token
@@ -143,12 +150,16 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             if not supplied.isascii() or not hmac.compare_digest(supplied, expected):
                 return web.json_response({"error": "unauthorized"}, status=401,
                                          headers={"WWW-Authenticate": "Bearer"})
+        if 'ringtone' in request.query:
+            raw=media.asset(request.query['ringtone']) if media else None
+            return web.Response(body=raw,content_type='audio/wav') if raw else web.json_response({'error':'not_found'},status=404)
         if 'photo' in request.query:
             raw=photos.asset(request.query['photo']) if photos else None
             if raw is None:return web.json_response({'error':'not_found'},status=404)
             return web.Response(body=raw,content_type='application/octet-stream')
         if 'logo' in request.query:
             raw = logo_store.asset(request.query['logo']) if logo_store else None
+            if raw is None and media:raw=media.asset(request.query['logo'],'pixels')
             if raw is None:return web.json_response({'error':'not_found'},status=404)
             return web.Response(body=raw,content_type='application/octet-stream')
         state_config = partner.model_config(config) if partner else dict(config)
@@ -199,6 +210,7 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
                     if logo:call['logo_id']=logo['id'];call['logo_mode']=logo['mode']
                 except Exception:
                     pass
+        if media:media.decorate(body)
         body["own"]["presence"] = (dict(actions.own_presence) if actions else
                                       {"state": "unknown", "confirmed": False,
                                        "profile": "", "age_seconds": None})
@@ -306,6 +318,7 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
                                  status=200 if healthy else 503)
 
     app = web.Application(middlewares=[no_store], client_max_size=1024)
+    if media:app.cleanup_ctx.append(media_lifetime)
     if photos:
         async def photo_lifetime(app):
             yield
@@ -360,9 +373,10 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             response = await state(request.clone(rel_url=request.rel_url.with_query({}),headers={"Authorization": "Bearer " + token}))
             result=json.loads(response.text);result.update(device_commands.admin_snapshot())
             if photos:result['photo_frame']=photos.snapshot(admin=True)
+            if media:result['call_media']=media.snapshot()
             if partner: result['partner_settings'] = partner.admin_snapshot(result)
             return result
-        add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands, partner=partner, photos=photos)
+        add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands, partner=partner, photos=photos, media=media)
     if caller_book is not None:
         from .caller_review import add_routes
         add_routes(app, caller_book, lookup_admin_token, logos=logo_store)

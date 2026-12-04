@@ -15,7 +15,7 @@ class DeviceCommands:
 
     def submit(self, device, action, value=None):
         choices = {
-            'waveshare': {'mute', 'unmute', 'silence', 'dismiss', 'page', 'volume', 'priority_volume', 'brightness', 'test', 'demo', 'live'},
+            'waveshare': {'mute', 'unmute', 'silence', 'dismiss', 'page', 'volume', 'priority_volume', 'brightness', 'test', 'ringtone_test', 'demo', 'live'},
             'spaceagon': {'keyboard_brightness', 'ring_brightness', 'eeh_brightness', 'matrix_brightness', 'focus_brightness', 'focus_direction', 'focus_minutes', 'break_minutes', 'long_break_minutes', 'long_break_every', 'theme', 'clock', 'focus_start', 'focus_pause', 'focus_reset'},
         }
         if device not in choices or action not in choices[device]:
@@ -30,6 +30,8 @@ class DeviceCommands:
             minimum = 5 if action == 'brightness' else 0
             if type(value) is not int or not minimum <= value <= maximum:
                 raise ValueError('Setting outside supported range')
+        elif action == 'ringtone_test':
+            if not isinstance(value,str) or not __import__('re').fullmatch('[0-9a-f]{64}',value):raise ValueError('Choose a saved ringtone')
         elif action in ('theme', 'clock'):
             if not isinstance(value, str) or not 1 <= len(value) <= 48 or not all(c.isascii() and (c.isalnum() or c == '_') for c in value):
                 raise ValueError('Invalid appearance')
@@ -61,7 +63,7 @@ class DeviceCommands:
         if not isinstance(data,dict) or set(data)-{'device','boot','seq','settings','ack','version'}:raise ValueError()
         device=data.get('device');settings=data.get('settings')
         allowed={'spaceagon':{'keyboard_brightness','ring_brightness','eeh_brightness','matrix_brightness','focus_brightness','focus_direction','theme','clock','focus_minutes','break_minutes','long_break_minutes','long_break_every','partner_revision','focus_phase','focus_paused','focus_remaining','frame_counter'},
-                 'waveshare':{'volume','priority_volume','brightness','muted','demo','page','frame_counter','presence_enabled','phone_nearby','partner_revision','photo_cached','photo_frames','photo_shown'}}
+                 'waveshare':{'volume','priority_volume','brightness','muted','demo','page','frame_counter','presence_enabled','phone_nearby','partner_revision','photo_cached','photo_frames','photo_shown','ringtone_cached'}}
         if device not in allowed or not isinstance(settings,dict) or set(settings)-allowed[device]:raise ValueError()
         if not isinstance(data.get('boot'),str) or not 1<=len(data['boot'])<=40 or type(data.get('seq')) is not int or data['seq']<0:raise ValueError()
         for value in settings.values():
@@ -97,14 +99,14 @@ class DeviceCommands:
         return {'devices':result,'command_history':[dict(v) for v in list(self.history.values())[-30:]]}
 
 
-def add_routes(app, token, get_state, actions, notifications, calendar, commands, partner=None, photos=None):
+def add_routes(app, token, get_state, actions, notifications, calendar, commands, partner=None, photos=None, media=None):
     if not isinstance(token, str) or len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise ValueError('ADMIN_TOKEN must be at least 32 ASCII characters')
     async def page(request):
         from .admin_page import PAGE
         return web.Response(text=PAGE, content_type='text/html', headers={
             'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
+            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; media-src blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
 
     async def api(request):
         supplied = request.headers.get('Authorization', '')
@@ -113,6 +115,10 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
         if request.headers.get('X-Spaceport-Admin') != '1':
             return web.json_response({'error': 'admin_header_required'}, status=403)
         if request.method == 'GET':
+            if media and ('ringtonePreview' in request.query or 'callerPhoto' in request.query):
+                audio='ringtonePreview' in request.query
+                raw=media.asset(request.query['ringtonePreview' if audio else 'callerPhoto'],'audio' if audio else 'preview')
+                return web.Response(body=raw,content_type='audio/wav' if audio else 'image/png') if raw else web.json_response({'error':'not_found'},status=404)
             if 'photoPreview' in request.query and photos:
                 raw=photos.asset(request.query['photoPreview'],preview=True)
                 if raw is None:return web.json_response({'error':'not_found'},status=404)
@@ -122,9 +128,11 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             return web.json_response({'error': 'invalid_request'}, status=400)
         data = None
         try:
-            data = await request.clone(client_max_size=3*1024*1024 if photos else 8192).json()
+            data = await request.clone(client_max_size=3*1024*1024 if (photos or media) else 8192).json()
             if not isinstance(data, dict): raise ValueError()
             action = request.match_info['action']
+            if action=='device' and media and data.get('device')=='broker' and data.get('action') in ('ringtone_upload','ringtone_rule','caller_photo') and set(data)=={'device','action','value'}:
+                return web.json_response(await media.change(data['action'],data['value']))
             if action == 'device' and photos and data.get('device')=='broker' and data.get('action') in ('photo_upload','photo_enabled','photo_remove') and set(data)=={'device','action','value'}:
                 if data['action']=='photo_upload':return web.json_response(await photos.upload(data['value']))
                 return web.json_response(photos.change(data['action'],data['value']))
@@ -153,7 +161,7 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             from .actions import ActionError
             if isinstance(error, ActionError):
                 return web.json_response({'error': error.code, 'message': error.message}, status=error.http_status)
-            if isinstance(error, ValueError) and isinstance(data, dict) and data.get('device') == 'broker' and data.get('action') == 'partner_settings':
+            if isinstance(error, ValueError) and isinstance(data, dict) and data.get('device') == 'broker' and data.get('action') in ('partner_settings','ringtone_upload','ringtone_rule','caller_photo'):
                 return web.json_response({'error': 'invalid_partner_settings', 'message': str(error)}, status=400)
             return web.json_response({'error': 'request_failed', 'message': 'Check the setting or connection and try again.'}, status=400)
 

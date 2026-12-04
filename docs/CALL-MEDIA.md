@@ -1,0 +1,29 @@
+# Call ringtones and caller photos
+
+Open Mission Control at `/admin`, sign in, and find **Ringtones and caller photos**.
+
+## Upload and assign
+
+Choose an audio file supported by your browser (including MP3 and WAV). The browser prepares the first 20 seconds as mono 44.1 kHz PCM; the broker removes DC offset, limits peaks and fades the ends to avoid loop clicks. The private library holds ten ringtones. Use Preview on the PC, then assign a saved sound to:
+
+1. An individual caller: internal extension or external phone number.
+2. The priority list.
+3. A queue or ring group: exact number or name, matched without case sensitivity.
+4. A call type: internal, queue, ring_group, ddi or external.
+5. All other calls.
+
+That is also the matching order. Silent suppresses the matched ringtone; Inherit removes that assignment. Existing partner effects and volume overrides continue to apply. An explicitly assigned individual sound can replace the partner melody. Mute, presence gating, call answer and Silence still stop audio.
+
+The Waveshare caches assigned sounds automatically, and downloads a missing matching sound when needed. Until it is cached, the existing tone plays. Play on Waveshare previews a cached sound; it is rejected during a call or before caching finishes. The cache count is shown in Mission Control. Device flash space limits how many uploaded files can be cached at once, so the broker remains the durable source of truth.
+
+## Caller photos
+
+Enter an internal extension (or external number), choose an image and choose Fit or Fill. No external caller-lookup entry is needed for internal extensions. Photos override company logos for the matching caller, and appear on Waveshare for ringing and connected/outgoing calls. The library holds 100 caller photos. Existing call name/status overlays remain visible. Private image metadata is discarded from the prepared preview.
+
+## Storage and access
+
+`/data/call-media.sqlite3` stores canonical audio, caller portraits and assignments. It shares the broker's persistent data volume and is only managed through the existing administrator session/capability. Devices retrieve content through the existing authenticated `/v1/state` endpoint. There are no new public routes or external audio/image lookup services. Uploaded files, employee photographs and the user's IT Crowd recording are not published in this repository.
+
+## Audio playback
+
+Custom files play natively at 44.1 kHz. Legacy 22.05 kHz files and the locally generated Christmas bells are interpolated, and the bell phrases are pre-rendered into PCM so expensive synthesis does not compete with playback. Bell note ends fade to zero; output has digital headroom. Audio DMA writes retry partial writes instead of discarding the remainder. These changes target clicks and underruns; speaker quality still needs an actual listening check.

@@ -38,7 +38,7 @@ def prepare_image(raw,mode='fit'):
                 colour=(240,244,249,255) if opaque and sum(opaque)/len(opaque)<128 else (5,12,24,255)
                 canvas=Image.new('RGBA',(360,360),colour);canvas.alpha_composite(image,((360-image.width)//2,(360-image.height)//2));image=canvas
             background=Image.new('RGBA',(360,360),(5,12,24,255));background.alpha_composite(image);rgb=background.convert('RGB')
-            preview=io.BytesIO();rgb.save(preview,'PNG')
+            rgb.info.clear();preview=io.BytesIO();rgb.save(preview,'PNG')
             pixels=bytearray(360*360*2)
             for i,(r,g,b) in enumerate(rgb.getdata()):
                 value=((r>>3)<<11)|((g>>2)<<5)|(b>>3);pixels[2*i]=value&255;pixels[2*i+1]=value>>8

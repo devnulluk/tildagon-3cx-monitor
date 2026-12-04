@@ -57,3 +57,8 @@ from .photos_page import SECTION as PHOTOS_SECTION, SCRIPT as PHOTOS_SCRIPT
 PAGE = PAGE.replace('<article class=wide><div class=eyebrow>INCOMING SIGNAL', PHOTOS_SECTION+'<article class=wide><div class=eyebrow>INCOMING SIGNAL')
 PAGE = PAGE.replace('syncDevices(state);', 'syncDevices(state);syncPhotos(state);')
 PAGE = PAGE.replace('</script></html>', PHOTOS_SCRIPT+'</script></html>')
+
+from .call_media_page import SECTION as MEDIA_SECTION, SCRIPT as MEDIA_SCRIPT
+PAGE = PAGE.replace('<article class=wide><div class=eyebrow>INCOMING SIGNAL', MEDIA_SECTION+'<article class=wide><div class=eyebrow>INCOMING SIGNAL')
+PAGE = PAGE.replace('syncDevices(state);','syncDevices(state);syncCallMedia(state);')
+PAGE = PAGE.replace('</script></html>',MEDIA_SCRIPT+'</script></html>')

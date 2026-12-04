@@ -22,6 +22,7 @@ inline Snapshot parseState(JsonDocument& j,uint32_t now,const std::string& partn
     if(s.calls.size()>=8)break;
     Call v;v.id=ascii(c["id"]|"",64);if(v.id.empty())continue;
     v.state=ascii(c["state"]|"",16);v.name=ascii(c["peer_name"]|"",80);v.number=ascii(c["peer_number"]|"",40);
+    v.ringtoneId=ascii(c["ringtone_id"]|"",64);if(v.ringtoneId!="silent"&&(v.ringtoneId.size()!=64||v.ringtoneId.find_first_not_of("0123456789abcdef")!=std::string::npos))v.ringtoneId.clear();
     v.logoId=ascii(c["logo_id"]|"",64);v.kind=ascii(c["kind"]|"",20);v.priority=c["priority"]==true;v.incoming=c["direction"]=="inbound";
     // Empty queue fields are common: select the first nonempty route explicitly.
     for(const char *field:{"queue_name","queue_number","ring_group_name","ring_group_number","ddi_name","ddi"}) {
@@ -35,6 +36,10 @@ inline Snapshot parseState(JsonDocument& j,uint32_t now,const std::string& partn
       if(!surname.empty()){if(v.partnerDisplay)v.route=surname;else v.name+=" "+surname;}
     }else if(v.partner){v.name=partnerName.c_str();if(!partnerSurname.empty())v.route=partnerSurname.c_str();}
     s.calls.push_back(v);
+  }
+  for(JsonVariant id:j["ringtone_assets"].as<JsonArray>()){
+    std::string value=id.is<const char*>()?id.as<const char*>():"";
+    if(s.ringtoneIds.size()<10&&value.size()==64&&value.find_first_not_of("0123456789abcdef")==std::string::npos)s.ringtoneIds.push_back(value);
   }
   for(JsonObject n:j["notifications"].as<JsonArray>()) {
     if(s.notices.size()>=16)break;
@@ -72,6 +77,7 @@ inline Snapshot parseState(JsonDocument& j,uint32_t now,const std::string& partn
   }
   JsonObject command=j["device_commands"]["waveshare"].as<JsonObject>();
   s.commandId=ascii(command["id"]|"",32);s.commandAction=ascii(command["action"]|"",24);
+  if(command["value"].is<const char*>())s.commandText=ascii(command["value"]|"",64);
   s.commandValue=command["value"]|0;s.commandExpires=command["expires"]|int64_t(0);
   return s;
 }

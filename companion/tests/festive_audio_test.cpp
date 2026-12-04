@@ -10,6 +10,7 @@ int main(int argc,char** argv){
   assert(festiveBell(Cue::Silent,.1f,true)==0);
   assert(festiveBell(Cue::Direct,2.f,true)==0);
   assert(festiveBell(Cue::Direct,1.f,false)==0);
+  for(int cue=1;cue<=8;cue++)for(int note=1;note<=8;note++)assert(std::fabs(festiveBell(Cue(cue),note*.225f-.00001f,true))<.001f);
   if(argc>1){
     FILE* out=std::fopen(argv[1],"wb");assert(out);
     const uint32_t count=22050*9,bytes=count*2;

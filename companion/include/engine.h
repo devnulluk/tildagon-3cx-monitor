@@ -9,7 +9,7 @@ namespace spaceport {
 enum class View { Offline, Idle, Ringing, Call, Notice };
 enum class Cue { Silent, Direct, Internal, Queue, Group, Priority, Partner, Info, Urgent };
 struct Call {
-  std::string id, state, name, number, route, kind, logoId;
+  std::string id, state, name, number, route, kind, logoId, ringtoneId;
   bool priority=false, partner=false, incoming=false;
   bool partnerDisplay=true;
   Cue partnerCue=Cue::Partner;
@@ -33,15 +33,15 @@ struct Snapshot {
   std::string condition,rain;
   bool calendarEnabled=false,calendarAvailable=false;
   std::vector<CalendarEvent> calendar;
-  std::vector<std::string> photoIds;
-  std::string commandId,commandAction;
+  std::vector<std::string> photoIds, ringtoneIds;
+  std::string commandId,commandAction,commandText;
   int commandValue=0;
   int64_t commandExpires=0;
   int partnerRevision=-1;
 };
 struct Presentation {
   View view=View::Offline; Cue cue=Cue::Silent;
-  std::string id,title,subtitle,body,kind;
+  std::string id,title,subtitle,body,kind,ringtoneId;
   uint32_t seconds=0; int progress=-1;
   bool priority=false,partner=false;
   int volumeOverride=-1;
@@ -90,7 +90,7 @@ class Engine {
     }
     if(own) {
       p.id="call:"+own->id;p.title=own->name.empty()?own->number:own->name;
-      p.subtitle=own->route;p.kind=own->kind;p.priority=own->priority;p.partner=own->partner&&own->partnerDisplay;
+      p.ringtoneId=own->ringtoneId;p.subtitle=own->route;p.kind=own->kind;p.priority=own->priority;p.partner=own->partner&&own->partnerDisplay;
       p.volumeOverride=own->partner?own->partnerVolume:-1;
       const bool ringing=own->incoming&&own->state=="ringing";
       p.view=ringing?View::Ringing:View::Call;
@@ -99,8 +99,9 @@ class Engine {
         if(connectedId!=own->id){connectedId=own->id;connectedAt=now;}
         p.seconds=uint32_t(now-connectedAt)/1000;
       }
-      if(ringing&&!muted&&silenced!=p.id) p.cue=own->partner?own->partnerCue:own->priority?Cue::Priority:
+      if(ringing&&!muted&&silenced!=p.id) p.cue=own->partner?(own->partnerCue==Cue::Silent&&!own->ringtoneId.empty()&&own->ringtoneId!="silent"?Cue::Direct:own->partnerCue):own->priority?Cue::Priority:
         own->kind=="queue"?Cue::Queue:own->kind=="ring_group"?Cue::Group:own->kind=="internal"?Cue::Internal:Cue::Direct;
+      if(own->ringtoneId=="silent")p.cue=Cue::Silent;
       return p;
     }
     if(!own)connectedId.clear();

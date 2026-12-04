@@ -31,5 +31,10 @@ int main(){
  s=parseState(j,100);partnerEngine.accept(s);display=partnerEngine.present(200);assert(display.partner&&display.cue==Cue::Priority);
  j["own"]["calls"][0]["partner"]=false;s=parseState(j,100,"07700900123");assert(!s.calls[0].partner);
  profile["volume"]=100;j["own"]["calls"][0]["partner"]=true;s=parseState(j,100,"07700900123");assert(s.partnerRevision==-1&&!s.calls[0].partner);
+ std::string custom(64,'a');j["own"]["calls"][0]["ringtone_id"]=custom;
+ j["ringtone_assets"][0]=custom;j["ringtone_assets"][1]="../bad";
+ j["device_commands"]["waveshare"]["action"]="ringtone_test";j["device_commands"]["waveshare"]["value"]=custom;
+ s=parseState(j,100);assert(s.calls[0].ringtoneId==custom&&s.ringtoneIds.size()==1&&s.commandText==custom);
+ j["own"]["calls"][0]["ringtone_id"]="silent";s=parseState(j,100);partnerEngine.accept(s);assert(partnerEngine.present(200).cue==Cue::Silent);
  std::cout<<"Protocol: routes, partner preferences/revisions, ringtone/volume, weather, expiry and stale/demo checks passed\n";
 }
