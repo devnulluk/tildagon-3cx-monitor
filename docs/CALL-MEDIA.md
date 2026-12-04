@@ -30,4 +30,4 @@ Custom files play natively at 44.1 kHz. Legacy 22.05 kHz files and the locally g
 
 Large general-purpose allocations, including TLS record buffers, use the Waveshare's PSRAM; DMA and FreeRTOS allocations retain their internal-memory requirements. USB status exposes ringtone download HTTP status, byte count and cache stage for verification. Built-in flash is sufficient for a small library; additional storage does not replace download working memory.
 
-Ringtone cache filenames encode the complete SHA256 identifier in URL-safe base64, keeping both final and temporary paths within the 64-character LittleFS limit. The first download of a long clip can take a minute; wait for the cache count before using Play on Waveshare.
+Ringtone downloads stream directly into a temporary flash file while verifying SHA256, avoiding a whole-clip RAM allocation. Cache paths encode the complete SHA256 identifier in URL-safe base64 split across short directory and filename components, keeping final and temporary paths within LittleFS limits. The first download of a long clip can take a minute; wait for the cache count before using Play on Waveshare.

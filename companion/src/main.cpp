@@ -31,7 +31,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.14.4";
+static constexpr char VERSION[]="0.14.7";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -67,7 +67,7 @@ volatile Cue audioCue=Cue::Silent;
 volatile bool christmasRing=false;
 static std::string audioCustomId;
 static std::vector<std::string> cachedRingtones;
-static volatile int ringtoneHttp=0,ringtoneStage=0,ringtoneExpected=0;
+static volatile int ringtoneHttp=0,ringtoneStage=0,ringtoneExpected=0,ringtoneErrno=0;
 static volatile uint32_t ringtoneBytes=0;
 static constexpr size_t FESTIVE_SAMPLES=79380;
 volatile bool photoCached=false;
@@ -170,10 +170,17 @@ static size_t photoIndex(const Snapshot& s,uint32_t now){
   return s.photoIds.empty()?0:(now/(uint32_t(pages)*15000))%s.photoIds.size();
 }
 class AudioDownload : public Stream {
- public:uint8_t* buffer;size_t capacity,used=0;
- AudioDownload(uint8_t* b,size_t n):buffer(b),capacity(n){}
+ File& file;mbedtls_sha256_context hash;size_t capacity;
+ public:size_t used=0;
+ AudioDownload(File& f,size_t n):file(f),capacity(n){mbedtls_sha256_init(&hash);mbedtls_sha256_starts_ret(&hash,0);}
+ ~AudioDownload(){mbedtls_sha256_free(&hash);}
  size_t write(uint8_t b) override{return write(&b,1);}
- size_t write(const uint8_t* data,size_t n) override{if(n>capacity-used)return 0;memcpy(buffer+used,data,n);used+=n;return n;}
+ size_t write(const uint8_t* data,size_t n) override{
+  if(n>capacity-used)return 0;size_t done=file.write(data,n);
+  if(done)mbedtls_sha256_update_ret(&hash,data,done);used+=done;ringtoneBytes=used;
+  if(done!=n)ringtoneErrno=errno;vTaskDelay(1);return done;
+ }
+ bool finish(const std::string& id){uint8_t digest[32];char text[65];if(mbedtls_sha256_finish_ret(&hash,digest)!=0)return false;for(int i=0;i<32;i++)sprintf(text+i*2,"%02x",digest[i]);return id==text;}
  int available() override{return 0;}int read() override{return -1;}int peek() override{return -1;}void flush() override{}
 };
 static String customPath(const std::string& id){return String(audioCachePath(id).c_str());}
@@ -186,29 +193,30 @@ static void ringtoneTask(void*){
   xSemaphoreTake(stateLock,portMAX_DELAY);playing=audioCustomId;
   for(const auto& c:latest.calls)if(active(c)){busy=true;if(validLogoId(c.ringtoneId))wanted.push_back(c.ringtoneId);}
   if(!busy)for(const auto& id:latest.ringtoneIds)if(wanted.size()<3)wanted.push_back(id);
-  xSemaphoreGive(stateLock);
-  LittleFS.mkdir("/custom");
+  xSemaphoreGive(stateLock);LittleFS.mkdir("/r");
   for(const auto& id:wanted){
    xSemaphoreTake(stateLock,portMAX_DELAY);bool known=audioCached(id);xSemaphoreGive(stateLock);if(known||!validLogoId(id))continue;
-   ringtoneStage=1;String path=customPath(id);bool ok=LittleFS.exists(path);
+   ringtoneStage=1;String path=customPath(id);LittleFS.mkdir(path.substring(0,path.lastIndexOf('/')));bool ok=LittleFS.exists(path);
    if(!ok&&http.begin(tls,origin+"/v1/state?ringtone="+String(id.c_str()))){
-    http.addHeader("Authorization","Bearer "+token);int code=http.GET(),n=http.getSize();ringtoneHttp=code;ringtoneExpected=n;ringtoneStage=2;
-    if(code==200&&(n==-1||(n>=44&&n<=1800044))){
-     size_t capacity=n<0?1800044:size_t(n);
-     auto data=(uint8_t*)heap_caps_malloc(capacity,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
-     if(data){AudioDownload sink(data,capacity);int received=http.writeToStream(&sink);bool valid=received>=44&&size_t(received)==sink.used&&(n<0||received==n);n=received;ringtoneBytes=sink.used;ringtoneStage=3;uint8_t digest[32];char hash[65];
-      if(valid){valid=mbedtls_sha256_ret(data,n,digest,0)==0;for(int i=0;i<32;i++)sprintf(hash+i*2,"%02x",digest[i]);valid=valid&&id==hash;}
-      if(valid){ringtoneStage=4;
-       // Evict only cached custom audio, never bundled sounds or welcome audio.
-       if(LittleFS.totalBytes()-LittleFS.usedBytes()<size_t(n)+262144){
-        File dir=LittleFS.open("/custom");File f=dir.openNextFile();
-        while(f){String old=f.path();f.close();bool protect=old==customPath(playing);for(const auto& keep:wanted)if(old==customPath(keep))protect=true;
-         if(!protect){LittleFS.remove(old);xSemaphoreTake(stateLock,portMAX_DELAY);cachedRingtones.erase(std::remove_if(cachedRingtones.begin(),cachedRingtones.end(),[&](const std::string& v){return old==customPath(v);}),cachedRingtones.end());xSemaphoreGive(stateLock);}f=dir.openNextFile();}
-       }
-       if(LittleFS.totalBytes()-LittleFS.usedBytes()>=size_t(n)+262144){String tmp=path+".tmp";File f=LittleFS.open(tmp,"w");ok=f&&f.write(data,n)==size_t(n);f.close();if(ok)ok=LittleFS.rename(tmp,path);if(!ok)LittleFS.remove(tmp);}
-      }
-      heap_caps_free(data);
+    http.addHeader("Authorization","Bearer "+token);int code=http.GET(),expected=http.getSize();ringtoneHttp=code;ringtoneExpected=expected;ringtoneStage=2;
+    if(code==200&&(expected==-1||(expected>=44&&expected<=1800044))){
+     size_t limit=expected<0?1800044:size_t(expected);
+     if(LittleFS.totalBytes()-LittleFS.usedBytes()<limit+262144){
+      File dir=LittleFS.open("/r");File bucket=dir.openNextFile();
+      while(bucket){if(bucket.isDirectory()){
+       File f=bucket.openNextFile();while(f){String old=f.path();f.close();bool protect=old==customPath(playing);for(const auto& keep:wanted)if(old==customPath(keep))protect=true;
+        if(!protect){LittleFS.remove(old);xSemaphoreTake(stateLock,portMAX_DELAY);cachedRingtones.erase(std::remove_if(cachedRingtones.begin(),cachedRingtones.end(),[&](const std::string& v){return old==customPath(v);}),cachedRingtones.end());xSemaphoreGive(stateLock);}f=bucket.openNextFile();}
+      }bucket.close();bucket=dir.openNextFile();}
      }
+     if(LittleFS.totalBytes()-LittleFS.usedBytes()>=limit+262144){
+      String tmp=path+".tmp";File file=LittleFS.open(tmp,"w");
+      if(file){ringtoneBytes=0;AudioDownload sink(file,limit);int got=http.writeToStream(&sink);ringtoneStage=3;
+       ok=got>=44&&size_t(got)==sink.used&&(expected<0||got==expected)&&sink.finish(id);file.close();
+       if(ok){ringtoneStage=4;ok=LittleFS.rename(tmp,path);if(!ok){ringtoneErrno=errno;ringtoneStage=-5;}}
+       else{ringtoneErrno=errno;ringtoneStage=-4;}
+       if(!ok)LittleFS.remove(tmp);
+      }else{ringtoneErrno=errno;ringtoneStage=-3;}
+     }else ringtoneStage=-2;
     }
     http.end();tls.stop();
    }
@@ -413,7 +421,7 @@ static void webSetup() {
     String out;serializeJson(j,out);web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out);
   });
   web.on("/",HTTP_GET,[]{if(authenticate())web.send(200,"text/html",FPSTR(WEB_PAGE));});
-  web.on("/status",HTTP_GET,[]{if(!authenticate())return;JsonDocument j;xSemaphoreTake(stateLock,portMAX_DELAY);j["live"]=dashboard.fresh(millis());j["phone_live"]=engine.fresh(millis());xSemaphoreGive(stateLock);j["network_status"]=networkStatus;j["report_status"]=networkReportStatus;j["request_ms"]=networkRequestMs;j["feed_age_ms"]=networkGoodAt?millis()-networkGoodAt:0xffffffff;j["network_successes"]=networkSuccesses;j["network_failures"]=networkFailures;j["wifi_rssi"]=WiFi.RSSI();j["uptime_ms"]=millis();j["version"]=VERSION;j["muted"]=permanentMute;j["demo"]=demo;j["volume"]=volume;j["brightness"]=brightness;j["audio_ready"]=audioReady;j["welcome_call_day"]=dailyWelcomeCall.lastDay;j["welcome_call_active"]=pipeUntil&&int32_t(pipeUntil-millis())>0;j["audio_nonzero_samples"]=audioNonzeroSamples;j["free_heap"]=ESP.getFreeHeap();j["minimum_heap"]=ESP.getMinFreeHeap();auto ps=presence.status();j["presence_enabled"]=ps.enabled;j["phone_enrolled"]=ps.enrolled;j["phone_nearby"]=ps.nearby(millis());j["presence_rssi"]=ps.rssi;j["presence_threshold"]=ps.threshold;j["presence_timeout"]=ps.grace/1000;j["pairing"]=presence.pairing();String out;serializeJson(j,out);web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out);});
+  web.on("/status",HTTP_GET,[]{if(!authenticate())return;JsonDocument j;xSemaphoreTake(stateLock,portMAX_DELAY);j["live"]=dashboard.fresh(millis());j["phone_live"]=engine.fresh(millis());xSemaphoreGive(stateLock);j["network_status"]=networkStatus;j["report_status"]=networkReportStatus;j["request_ms"]=networkRequestMs;j["feed_age_ms"]=networkGoodAt?millis()-networkGoodAt:0xffffffff;j["network_successes"]=networkSuccesses;j["network_failures"]=networkFailures;j["wifi_rssi"]=WiFi.RSSI();j["uptime_ms"]=millis();j["version"]=VERSION;j["muted"]=permanentMute;j["demo"]=demo;j["volume"]=volume;j["brightness"]=brightness;j["ringtone_errno"]=ringtoneErrno;j["ringtone_cached"]=cachedRingtones.size();j["ringtone_stage"]=ringtoneStage;j["ringtone_expected"]=ringtoneExpected;j["ringtone_bytes"]=ringtoneBytes;j["ringtone_http"]=ringtoneHttp;j["audio_fs_total"]=audioFsReady?LittleFS.totalBytes():0;j["audio_fs_used"]=audioFsReady?LittleFS.usedBytes():0;j["audio_ready"]=audioReady;j["welcome_call_day"]=dailyWelcomeCall.lastDay;j["welcome_call_active"]=pipeUntil&&int32_t(pipeUntil-millis())>0;j["audio_nonzero_samples"]=audioNonzeroSamples;j["free_heap"]=ESP.getFreeHeap();j["minimum_heap"]=ESP.getMinFreeHeap();auto ps=presence.status();j["presence_enabled"]=ps.enabled;j["phone_enrolled"]=ps.enrolled;j["phone_nearby"]=ps.nearby(millis());j["presence_rssi"]=ps.rssi;j["presence_threshold"]=ps.threshold;j["presence_timeout"]=ps.grace/1000;j["pairing"]=presence.pairing();String out;serializeJson(j,out);web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out);});
   web.on("/action",HTTP_POST,[]{
     if(!authenticate())return;
     if(web.header("X-Spaceport")!="1"||web.arg("plain").length()>256){web.send(400);return;}
