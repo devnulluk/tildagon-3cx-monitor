@@ -20,7 +20,7 @@ class FestiveTests(unittest.TestCase):
   display.update(payload(calls=[{'state':'ringing','peer_name':'Example','kind':'internal'}]),True,1500)
   self.assertNotEqual(display.last_mode,'christmas')
 
- def test_snow_tree_respects_rotation_and_zero_brightness(self):
+ def test_blinkenlights_respect_rotation_and_zero_brightness(self):
   base=festive.matrix_scene(1000,90,0)
   self.assertEqual(len(base),162)
   self.assertLessEqual(max(base),90)

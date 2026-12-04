@@ -8,28 +8,17 @@ def lights(now, count, brightness):
 
 
 def matrix_scene(now, peak, direction=0):
-    """Snowfall, a lit fir tree and presents; follows matrix gravity setting."""
+    """Independent, softly blinking random lights; no shapes or scrolling."""
     direction=int(direction)%4
     w,h=(18,9) if direction%2==0 else (9,18)
     peak=max(0,min(255,int(peak)));frame=bytearray(w*h)
-    def dot(x,y,level):
-        if 0<=x<w and 0<=y<h:
-            frame[y*w+x]=max(frame[y*w+x],int(peak*level))
-    cx=w//2;top=1 if h==9 else 4;bottom=h-3
-    # Slow snow, with a dim trailing pixel. No random state or rapid flashing.
-    for i in range(7):
-        x=(i*7+2)%w;y=(now//700+i*3)%h
-        dot(x,y,.32);dot(x,y-1,.08)
-    for y in range(top+1,bottom+1):
-        half=min((w-3)//2,1+(y-top-1)//2)
-        for x in range(cx-half,cx+half+1):
-            dot(x,y,.25)
-            if (x+y)%3==0:dot(x,y,.50+.28*(.5+.5*math.sin(now/1700+x+y)))
-    dot(cx,top,.85);dot(cx-1,top,.4);dot(cx+1,top,.4)
-    dot(cx,bottom+1,.45)
-    for x0 in (1,w-4):
-        for y in (h-2,h-1):
-            for x in range(x0,x0+3):dot(x,y,.68 if x==x0+1 else .25)
+    for y in range(h):
+        for x in range(w):
+            # Stable per-pixel hash gives unrelated phases and speeds, with
+            # no abrupt random-frame changes or global flashes.
+            seed=((x+1)*1103515245 ^ (y+7)*2654435761)&0xffffffff
+            wave=.5+.5*math.sin(now/(650+seed%1700)+(seed%6283)/1000)
+            frame[y*w+x]=int(peak*(.08+.92*wave**3))
     result=bytearray(162)
     for y in range(h):
         for x in range(w):

@@ -134,12 +134,38 @@ inline int sleepsUntilChristmas(time_t epoch){
   now.tm_hour=12;now.tm_min=now.tm_sec=0;now.tm_isdst=-1;
   return std::max(0,int(difftime(mktime(&target),mktime(&now))/86400.+.5));
 }
-inline void christmasCountdown(Arduino_GFX& g,time_t epoch){
+inline void baubleText(Arduino_GFX& g,const char* value,bool large=true){
+  // Glass body centre is (83,100) within the sprite, excluding cap/thread.
+  int16_t x1,y1;uint16_t w,h;
+  g.setFont(large?&FreeSansBold24pt7b:&FreeSansBold12pt7b);g.setTextSize(1);
+  g.getTextBounds(value,0,0,&x1,&y1,&w,&h);
+  g.setTextColor(0xffbb);g.setCursor(180-int(w)/2-x1,153-int(h)/2-y1);g.print(value);
+}
+inline void baubleTwinkle(Arduino_GFX& g,uint32_t now){
+  // Only the rim glints animate; the central text area remains untouched.
+  static const int points[][2]={{128,133},{219,118},{233,170},{157,200}};
+  for(int i=0;i<4;i++){
+    float pulse=.5f+.5f*sinf(now/1300.f+i*1.9f);pulse=pulse*pulse*pulse*pulse;
+    for(int axis=0;axis<2;axis++)for(int d=-3;d<=3;d++){
+      if(axis==1&&d==0)continue;
+      int x=points[i][0]+(axis==0?d:0),y=points[i][1]+(axis==1?d:0);
+      int u=x-(180-BAUBLE_W/2),v=y-53;
+      if(u<0||u>=BAUBLE_W||v<0||v>=BAUBLE_H)continue;
+      int index=v*BAUBLE_W+u;if(BAUBLE_A[index]<128)continue;
+      uint16_t base=BAUBLE_RGB[index];float a=pulse*(d==0?.9f:.55f/(abs(d)));
+      int r=((base>>11)&31),green=(base>>5)&63,b=base&31;
+      r+=int((31-r)*a);green+=int((59-green)*a);b+=int((23-b)*a);
+      g.drawPixel(x,y,uint16_t((r<<11)|(green<<5)|b));
+    }
+  }
+}
+inline void christmasCountdown(Arduino_GFX& g,time_t epoch,uint32_t now=0){
   int sleeps=sleepsUntilChristmas(epoch);char n[12];snprintf(n,sizeof n,"%d",sleeps);
   // Photographic ruby glass with warm window and fairy-light reflections.
   sprite(g,BAUBLE_RGB,BAUBLE_A,BAUBLE_W,BAUBLE_H,180-BAUBLE_W/2,53);
-  if(sleeps){label(g,n,178,3,0xffbb,110);label(g,sleeps==1?"sleep until":"sleeps until",254,2,0xff7a,230);}
-  else {label(g,"Merry",177,2,0xff7a,110);}
+  baubleTwinkle(g,now);
+  if(sleeps){baubleText(g,n);label(g,sleeps==1?"sleep until":"sleeps until",254,2,0xff7a,230);}
+  else {baubleText(g,"Merry",false);}
   label(g,"Christmas",290,3,0xff7a,275);
   for(int side=0;side<2;side++){
     int x=side?267:57,y=210;
@@ -282,7 +308,7 @@ inline void render(Arduino_GFX& g,const Presentation& p,const Snapshot& s,uint32
     }else if(adventActive(epoch)&&page==3){
       photoAdvent(g,local.tm_mday,now-pageStarted);
     }else if(christmas(epoch)&&page==3+(adventActive(epoch)?1:0)){
-      christmasCountdown(g,epoch);
+      christmasCountdown(g,epoch,now);
     }else if(christmas(epoch)&&page==4+(adventActive(epoch)?1:0)){
       christmasQuote(g,epoch);
     }else {
