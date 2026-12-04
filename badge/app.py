@@ -414,13 +414,13 @@ class ThreeCXMonitor(app.App):
 
     def _write_leds(self):
         if self.away.away(self._now()) and not self.demo_mode and self.showcase is None:
-            frame=rainbow(self.clock_ms,brightness=self.config.get("away_led_brightness",.05),ceiling=self.controller.ring_brightness)
+            frame=christmas_lights(self.clock_ms,12,min(self.config.get("away_led_brightness",.05),self.controller.ring_brightness))
             if frame!=self._last_leds:
                 for index,colour in enumerate(frame):tildagonos.leds[index+1]=colour
                 tildagonos.leds.write();self._last_leds=frame
             self.expansions.write_own_status((0,0,0),now_ms=self.clock_ms,heartbeat=False)
             self.expansions.write_keyboard_lights(christmas_lights(self.clock_ms,9,min(.02,self.keyboard_brightness)))
-            self.matrix.away_snake(self.clock_ms)
+            self.matrix.christmas_lights(self.clock_ms,away=True)
             return
         weather, fresh, elapsed = self._weather(self.clock_ms)
         festive = (self.themes.resolve(self._local_weather_time(weather,elapsed),

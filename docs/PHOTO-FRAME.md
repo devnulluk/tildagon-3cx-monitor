@@ -25,7 +25,7 @@ Christmas incoming calls use locally synthesised, original bell phrases for diff
 
 [Listen to a quiet synthetic preview of four festive ringtone phrases](../companion/docs/christmas-ringtones.wav).
 
-Versions: Spaceagon 0.28.8; Waveshare 0.13.4; broker image 0.16.1.
+Versions: Spaceagon 0.28.9; Waveshare 0.13.4; broker image 0.16.1.
 
 
 ## Christmas bauble and matrix scene
@@ -42,3 +42,10 @@ The Christmas matrix scene uses manufacturer-supported consecutive PWM register 
 The bauble has slow, independently phased rim sparkles. The countdown uses measured glyph bounds to centre text on the glass body, excluding its cap and thread; no sparkle enters the digit area. The blinkenlights use the matrix animation/focus brightness setting (70% on the installed device), and calls retain priority.
 
 ![Bauble twinkles](bauble-twinkle.gif)
+
+
+### Calm LED modes and away blinkenlights
+
+The ring, keyboard and EEH Christmas lights slowly drift through the palette and cycle between fairy twinkles, aurora waves and wandering glows. Each mode lasts 45 seconds; the last eight seconds crossfade into the next. Brightness stays under the saved limits, with no hard scene cuts or synchronized flashing. Calls, notifications and focus retain their priority.
+
+Away mode uses dim random matrix blinkenlights instead of snake, at half the saved matrix animation brightness (35% when the nearby setting is 70%). The ring uses its existing away brightness ceiling with the same calm colour modes; EEH remains off and the keyboard stays dim.

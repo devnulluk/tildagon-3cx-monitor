@@ -17,11 +17,11 @@ class AwayTests(unittest.TestCase):
   self.assertFalse(a.accept(dict(version=1,enabled=True,enrolled=True,nearby="true"),0));self.assertTrue(a.away(0))
  def test_disabled_detection_restores_normal_display(self):
   a=away.AwayState(True);a.accept(dict(version=1,enabled=False,enrolled=True,nearby=False),0);self.assertFalse(a.away(1))
- def test_away_caps_leds_even_during_priority_and_blanks_matrix(self):
+ def test_away_caps_leds_and_uses_dim_blinkenlights(self):
   module,m,hw=support.BadgeAppTests.live_monitor(True)
   m.away.configured=True;m.away.accept(dict(version=1,enabled=True,enrolled=True,nearby=False),0)
-  with patch.object(m.controller,"led_frame",side_effect=AssertionError("live LEDs must not override away")),patch.object(m.matrix,"away_snake") as blank,patch.object(m.expansions,"write_own_status") as eeh:
-   m._write_leds();blank.assert_called_once();self.assertLessEqual(max(max(c) for c in m._last_leds),13);self.assertGreater(len(set(m._last_leds)),1);self.assertEqual(eeh.call_args.args[0],(0,0,0))
+  with patch.object(m.controller,"led_frame",side_effect=AssertionError("live LEDs must not override away")),patch.object(m.matrix,"christmas_lights") as blank,patch.object(m.expansions,"write_own_status") as eeh:
+   m._write_leds();blank.assert_called_once_with(m.clock_ms,away=True);self.assertLessEqual(max(max(c) for c in m._last_leds),13);self.assertGreater(len(set(m._last_leds)),1);self.assertEqual(eeh.call_args.args[0],(0,0,0))
 
  def test_lock_screen_contains_no_call_details(self):
   from test_clocks import Canvas

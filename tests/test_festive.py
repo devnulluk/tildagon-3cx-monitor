@@ -43,3 +43,18 @@ class FestiveTests(unittest.TestCase):
   self.assertEqual(writes[0][1:],(0x51,b'\x00'))
   self.assertEqual(writes[1][1:],(0x50,b'\x01'))
   self.assertTrue(any(register==0x50 and data==b'\x03' for address,register,data in writes))
+
+ def test_away_blinkenlights_are_half_brightness_and_use_bursts(self):
+  f=MatrixTests();f.setUp();d=f.display(slot=2);d.focus_brightness=.7
+  d.christmas_lights(1000);f.drain(d);near=f.image()
+  d.christmas_lights(1000,away=True);f.drain(d);away=f.image()
+  self.assertEqual(d.last_mode,'away_blinken')
+  self.assertLessEqual(max(away),255*.35)
+  self.assertTrue(all(a<=n and abs(a*2-n)<=2 for a,n in zip(away,near)))
+  d.christmas_lights(1400,away=True);f.drain(d)
+  self.assertNotEqual(away,f.image())
+ def test_led_modes_crossfade_without_steps(self):
+  for now in range(0,135000,50):
+   a=festive.lights(now,12,1);b=festive.lights(now+50,12,1)
+   self.assertLessEqual(max(abs(x-y) for c,d in zip(a,b) for x,y in zip(c,d)),3)
+  self.assertNotEqual(festive.lights(1000,12,1),festive.lights(50000,12,1))

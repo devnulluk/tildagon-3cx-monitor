@@ -452,22 +452,24 @@ class MatrixDisplay:
         self._goal_pending=True;self._goal_peak=90;self._peak=90
         return True
 
-    def christmas_lights(self, now_ms):
+    def christmas_lights(self, now_ms, away=False):
         if not self.refresh(now_ms):return False
         self._clock_ms=now_ms
-        entering=self.last_mode!='christmas'
+        mode='away_blinken' if away else 'christmas'
+        entering=self.last_mode!=mode
         if not entering and (self._goal_pending or now_ms<getattr(self,'_christmas_due',0)):return True
         if entering:
             self._reset_text();self._known[:]=self._zero;self._phase=0
         self._christmas_due=now_ms+350
         peak=int(max(0,min(1,self.focus_brightness))*255)
         self._packet[1:]=self._zero
+        if away:peak=peak//2
         frame=matrix_scene(now_ms,peak,self.focus_direction)
         for y in range(HEIGHT):
             for x in range(WIDTH):
                 index=GRID[y*WIDTH+x]
                 if index>=0:self._packet[index+1]=frame[y*WIDTH+x]
-        self._last_frame=('christmas',now_ms//350);self.last_mode='christmas'
+        self._last_frame=(mode,now_ms//350);self.last_mode=mode
         self._goal_pending=True;self._goal_peak=peak;self._peak=peak
         return True
 
@@ -678,7 +680,7 @@ class MatrixDisplay:
                             # Manufacturer PWM protocol supports consecutive registers.
                             # Christmas bursts avoid 156 separate I2C transactions while
                             # retaining initial zero mode until the full image loads.
-                            end = min(LED_COUNT, index + (16 if self.last_mode == 'christmas' else 1))
+                            end = min(LED_COUNT, index + (16 if self.last_mode in ('christmas','away_blinken') else 1))
                             data = memoryview(self._packet)[index + 1:end + 1]
                             result = self._bus.writeto_mem(ADDRESS, DIRECT_REGISTER + 1 + index, data)
                             if result is not None and result != len(data):
