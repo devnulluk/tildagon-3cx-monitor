@@ -135,9 +135,24 @@ inline int sleepsUntilChristmas(time_t epoch){
 }
 inline void christmasCountdown(Arduino_GFX& g,time_t epoch){
   int sleeps=sleepsUntilChristmas(epoch);char n[12];snprintf(n,sizeof n,"%d",sleeps);
-  if(sleeps){g.fillRoundRect(105,100,150,89,15,0x0123);label(g,n,164,3,SP_GOLD,140);label(g,"sleeps until",216,2,0xff7a,230);}
-  else {label(g,"Merry",125,2,0xff7a,230);heart(g,180,173,0xd9a5,22);}
-  label(g,"Christmas",267,3,0xff7a,275);
+  // A hanging glass bauble, with warm reflected light and ribboned gifts.
+  g.drawLine(180,67,180,91,SP_GOLD);
+  g.fillRoundRect(167,88,26,14,3,SP_GOLD);
+  g.fillCircle(180,163,70,0x3002);
+  g.fillCircle(180,160,66,0x7807);
+  g.fillCircle(180,155,60,0xa0e8);
+  g.drawCircle(180,160,66,SP_GOLD);
+  g.fillEllipse(145,133,6,16,0xe34e);
+  g.fillCircle(218,190,3,SP_GOLD);
+  if(sleeps){label(g,n,178,3,0xffbb,110);label(g,sleeps==1?"sleep until":"sleeps until",254,2,0xff7a,230);}
+  else {label(g,"Merry",177,2,0xff7a,110);}
+  label(g,"Christmas",290,3,0xff7a,275);
+  for(int side=0;side<2;side++){
+    int x=side?267:57,y=210;
+    g.fillRoundRect(x,y,35,31,3,side?0x1ac8:0x9005);
+    g.fillRect(x+15,y,5,31,SP_GOLD);g.fillRect(x,y+9,35,4,SP_GOLD);
+    g.fillEllipse(x+11,y-3,7,4,SP_GOLD);g.fillEllipse(x+24,y-3,7,4,SP_GOLD);
+  }
 }
 inline void christmasQuote(Arduino_GFX& g,time_t epoch){
   struct Quote { const char* text; const char* author; };

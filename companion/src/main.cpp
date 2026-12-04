@@ -27,7 +27,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.13.1";
+static constexpr char VERSION[]="0.13.2";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;

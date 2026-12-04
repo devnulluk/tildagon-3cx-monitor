@@ -15,6 +15,7 @@ from .matrix_text import caller_text, columns, timer_bits, notification_text
 from .controls import initials
 from .snake import Snake
 from .focus import rain_frame
+from .festive import matrix_scene
 
 # Physical grid derived from the manufacturer's MIT-licensed companion app.
 # Copyright (c)2026 Kristian Hentschel.
@@ -461,15 +462,11 @@ class MatrixDisplay:
         self._christmas_due=now_ms+350
         peak=int(max(0,min(1,self.focus_brightness))*255)
         self._packet[1:]=self._zero
-        # A monochrome fairy-light garland, updated slowly through the normal
-        # bounded I2C writer. No scrolling or full-frame rapid animation.
-        for x in range(WIDTH):
-            y=3+int(2*math.sin(x*.42))
-            for yy in (y,y+1):
-                index=GRID[yy*WIDTH+x]
-                if index>=0:
-                    level=.18 if yy==y else .45+.55*(.5+.5*math.sin(now_ms/1600+x*1.3))
-                    self._packet[index+1]=int(peak*level)
+        frame=matrix_scene(now_ms,peak,self.focus_direction)
+        for y in range(HEIGHT):
+            for x in range(WIDTH):
+                index=GRID[y*WIDTH+x]
+                if index>=0:self._packet[index+1]=frame[y*WIDTH+x]
         self._last_frame=('christmas',now_ms//350);self.last_mode='christmas'
         self._goal_pending=True;self._goal_peak=peak;self._peak=peak
         return True
