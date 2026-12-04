@@ -29,3 +29,17 @@ class FestiveTests(unittest.TestCase):
   self.assertEqual(list(turned),list(reversed(base)))
   self.assertEqual(len(festive.matrix_scene(1000,90,1)),162)
   self.assertNotEqual(base,festive.matrix_scene(2400,90,0))
+
+ def test_christmas_pwm_uses_bounded_bursts_and_preserves_zero_mode(self):
+  fixture=MatrixTests();fixture.setUp();display=fixture.display(slot=2)
+  display.focus_brightness=.35;display.focus_direction=1
+  display.christmas_lights(1000);expected=bytes(display._packet[1:])
+  fixture.drain(display)
+  writes=fixture.backend.bus.frames
+  self.assertEqual(fixture.image(),expected)
+  self.assertLessEqual(len(writes),16)
+  self.assertTrue(any(len(data)>1 for address,register,data in writes))
+  self.assertTrue(all(1<=len(data)<=16 for address,register,data in writes))
+  self.assertEqual(writes[0][1:],(0x51,b'\x00'))
+  self.assertEqual(writes[1][1:],(0x50,b'\x01'))
+  self.assertTrue(any(register==0x50 and data==b'\x03' for address,register,data in writes))

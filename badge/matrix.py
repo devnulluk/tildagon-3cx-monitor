@@ -614,7 +614,7 @@ class MatrixDisplay:
             raise OSError("Incomplete matrix register write")
 
     async def flush(self):
-        """Drain at most24 changes, coalescing semantic goals at every yield.
+        """Drain at most24 transactions, coalescing goals at every yield.
 
         No task is created here. A unique owner task serializes calls. Failed
         writes abort the pass immediately and block reinitialization for2s.
@@ -675,10 +675,18 @@ class MatrixDisplay:
                                     self._scroll_next = self._clock_ms + (1000 if self._scroll_position == 0 else 180)
                                 break
                         else:
-                            value = self._packet[index + 1]
-                            self._write_byte(DIRECT_REGISTER + 1 + index, value)
-                            self._actual[index], self._known[index] = value, 1
-                            self._cursor = index + 1
+                            # Manufacturer PWM protocol supports consecutive registers.
+                            # Christmas bursts avoid 156 separate I2C transactions while
+                            # retaining initial zero mode until the full image loads.
+                            end = min(LED_COUNT, index + (16 if self.last_mode == 'christmas' else 1))
+                            data = memoryview(self._packet)[index + 1:end + 1]
+                            result = self._bus.writeto_mem(ADDRESS, DIRECT_REGISTER + 1 + index, data)
+                            if result is not None and result != len(data):
+                                raise OSError("Incomplete matrix register write")
+                            for pixel in range(index, end):
+                                self._actual[pixel] = self._packet[pixel + 1]
+                                self._known[pixel] = 1
+                            self._cursor = end
                 except Exception:
                     self._drop("MATRIX I2C ERROR")
                     self._retry_at = self._clock_ms + 2000

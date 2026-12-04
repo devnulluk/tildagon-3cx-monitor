@@ -25,7 +25,7 @@ Christmas incoming calls use locally synthesised, original bell phrases for diff
 
 [Listen to a quiet synthetic preview of four festive ringtone phrases](../companion/docs/christmas-ringtones.wav).
 
-Versions: Spaceagon 0.28.6; Waveshare 0.13.3; broker image 0.16.1.
+Versions: Spaceagon 0.28.7; Waveshare 0.13.3; broker image 0.16.1.
 
 
 ## Christmas bauble and matrix scene
@@ -35,3 +35,5 @@ The countdown hangs inside a photographic ruby-glass Christmas bauble with warm 
 ![Christmas bauble countdown](christmas-countdown.png)
 
 ![Matrix Christmas animation - simulated LED preview](matrix-christmas.gif)
+
+The Christmas matrix scene uses manufacturer-supported consecutive PWM register writes in blocks of at most 16 pixels. The initial transfer keeps constant-zero mode until the whole image is loaded, then enables PWM. Calls and other matrix modes retain their existing transfer behavior.
