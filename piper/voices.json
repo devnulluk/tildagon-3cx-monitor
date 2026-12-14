@@ -1,8 +1,82 @@
 {
-  "majel": {"name": "Majel Barrett — Star Trek computer", "archive": "MajelBarrett.zip"},
-  "hal9000": {"name": "HAL 9000", "archive": "HAL9000.zip"},
-  "jarvis": {"name": "J.A.R.V.I.S.", "archive": "JARVIS.zip"},
-  "glados": {"name": "GLaDOS", "archive": "GLaDOS.zip"},
-  "alexa": {"name": "Alexa", "archive": "Alexa.zip"},
-  "alfred": {"name": "Alfred Pennyworth", "archive": "AlfredPennyworth.zip"}
+  "majel": {
+    "name": "Majel Barrett — Star Trek computer",
+    "archive": "MajelBarrett.zip"
+  },
+  "hal9000": {
+    "name": "HAL 9000",
+    "archive": "HAL9000.zip"
+  },
+  "jarvis": {
+    "name": "J.A.R.V.I.S.",
+    "archive": "JARVIS.zip"
+  },
+  "glados": {
+    "name": "GLaDOS",
+    "archive": "GLaDOS.zip"
+  },
+  "alexa": {
+    "name": "Alexa",
+    "archive": "Alexa.zip"
+  },
+  "alfred": {
+    "name": "Alfred Pennyworth",
+    "archive": "AlfredPennyworth.zip"
+  },
+  "optimus": {
+    "name": "Optimus Prime",
+    "archive": "OptimusPrime.zip"
+  },
+  "homer": {
+    "name": "Homer Simpson",
+    "archive": "HomerSimpson.zip"
+  },
+  "bart": {
+    "name": "Bart Simpson",
+    "archive": "BartSimpson.zip"
+  },
+  "burns": {
+    "name": "Montgomery Burns",
+    "archive": "MrBurns.zip"
+  },
+  "flanders": {
+    "name": "Ned Flanders",
+    "archive": "NedFlanders.zip"
+  },
+  "barney": {
+    "name": "Barney Gumble",
+    "archive": "BarneyGumble.zip"
+  },
+  "apu": {
+    "name": "Apu Nahasamapeeliton",
+    "archive": "ApuNahasamapeeliton.zip"
+  },
+  "nelson": {
+    "name": "Nelson Muntz",
+    "archive": "NelsonMuntz.zip"
+  },
+  "russbray": {
+    "name": "Russ Bray",
+    "archive": "RussBray.zip"
+  },
+  "yoda": {
+    "name": "Yoda",
+    "archive": "Yoda.zip"
+  },
+  "siri": {
+    "name": "Siri (classic)",
+    "archive": "Siri-classic.zip"
+  },
+  "rick": {
+    "name": "Rick Sanchez",
+    "archive": "RickSanchez.zip"
+  },
+  "kronk": {
+    "name": "Kronk",
+    "archive": "Kronk.zip"
+  },
+  "dankpods": {
+    "name": "DankPods",
+    "archive": "DankPods.zip"
+  }
 }

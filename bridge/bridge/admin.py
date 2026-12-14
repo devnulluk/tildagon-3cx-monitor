@@ -132,6 +132,8 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             data = await request.clone(client_max_size=3*1024*1024 if (photos or media) else 8192).json()
             if not isinstance(data, dict): raise ValueError()
             action = request.match_info['action']
+            if action=='device' and speech and data.get('device')=='broker' and data.get('action')=='voice_install' and set(data)=={'device','action','value'}:
+                return web.json_response(speech.start_install(data['value']),status=202)
             if action=='device' and speech and data.get('device')=='broker' and data.get('action') in ('announcement_settings','announcement_preview') and set(data)=={'device','action','value'}:
                 return web.json_response(speech.save(data['value']) if data['action']=='announcement_settings' else await speech.preview(data['value']))
             if action=='device' and media and data.get('device')=='broker' and data.get('action') in ('ringtone_upload','ringtone_rule','caller_photo') and set(data)=={'device','action','value'}:
@@ -164,7 +166,7 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             from .actions import ActionError
             if isinstance(error, ActionError):
                 return web.json_response({'error': error.code, 'message': error.message}, status=error.http_status)
-            if isinstance(error, ValueError) and isinstance(data, dict) and data.get('device') == 'broker' and data.get('action') in ('partner_settings','ringtone_upload','ringtone_rule','caller_photo','announcement_settings','announcement_preview'):
+            if isinstance(error, ValueError) and isinstance(data, dict) and data.get('device') == 'broker' and data.get('action') in ('partner_settings','ringtone_upload','ringtone_rule','caller_photo','announcement_settings','announcement_preview','voice_install'):
                 return web.json_response({'error': 'invalid_partner_settings', 'message': str(error)}, status=400)
             return web.json_response({'error': 'request_failed', 'message': 'Check the setting or connection and try again.'}, status=400)
 

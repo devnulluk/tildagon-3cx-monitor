@@ -10,6 +10,7 @@ import re
 import sqlite3
 import sys
 import time
+import threading
 import wave
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from .call_media import prepare_audio, person_key
 _catalog=Path(__file__).with_name('voices.json')
 if not _catalog.exists():_catalog=Path(__file__).parents[2]/'piper'/'voices.json'
 VOICES=json.loads(_catalog.read_text(encoding='utf-8'))
+DEFAULT_INSTALLED={'majel','hal9000','jarvis','glados','alexa','alfred'}
 
 DEFAULTS = dict(enabled=True, volume=45, voice='majel',
     template='Incoming transmission from {caller}{route}.',
@@ -87,7 +89,7 @@ def pcm_for_device(raw):
     return prepare_audio(result.getvalue())[0]
 
 class Announcements:
-    def __init__(self,path,url,token_file):
+    def __init__(self,path,url,token_file,models_dir=None):
         self.url=url.rstrip('/');self.token=Path(token_file).read_text().strip()
         if not re.fullmatch(r'http://[a-zA-Z0-9_-]+:[0-9]+',self.url) or len(self.token)<32:
             raise ValueError('Use the private Piper service')
@@ -98,6 +100,8 @@ class Announcements:
         previous.setdefault('voice','majel')
         self.config=settings(previous)
         self.pending={};self.failed={};self.session=None;self.lock=asyncio.Lock();self.status='ready';self.preview_id=''
+        self.models_dir=Path(models_dir or os.environ['PIPER_MODELS_DIR']) if models_dir or os.environ.get('PIPER_MODELS_DIR') else None
+        self.install_task=None;self.install_cancel=threading.Event();self.install_state={'stage':'idle'}
         self.db.commit();os.chmod(path,0o600)
     async def start(self):
         self.session=aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25))
@@ -111,15 +115,42 @@ class Announcements:
             text=phrase(call,self.config)
             if not self.cached(text):await self.generate(text)
     async def close(self):
+        self.install_cancel.set()
+        if self.install_task:await asyncio.gather(self.install_task,return_exceptions=True)
         tasks=list(self.pending.values())
         for task in tasks:task.cancel()
         if tasks:await asyncio.gather(*tasks,return_exceptions=True)
         if self.session:await self.session.close()
         self.db.close()
     def snapshot(self):
-        return dict(self.config,voices=[dict(id=k,name=v['name']) for k,v in VOICES.items()],status=self.status,cached=self.db.execute('SELECT COUNT(*) FROM clips').fetchone()[0])
+        catalog=[dict(id=k,name=v['name'],installed=self.installed(k)) for k,v in VOICES.items()]
+        return dict(self.config,voices=[v for v in catalog if v['installed']],voice_catalog=catalog,
+            installation_available=bool(self.models_dir and self.models_dir.is_dir()),voice_install=dict(self.install_state),
+            status=self.status,cached=self.db.execute('SELECT COUNT(*) FROM clips').fetchone()[0])
+    def installed(self,voice):
+        if voice not in VOICES:return False
+        if self.models_dir is None:return voice in DEFAULT_INSTALLED
+        return all((self.models_dir/(voice+suffix)).is_file() and (self.models_dir/(voice+suffix)).stat().st_size>0 for suffix in ('.onnx','.onnx.json'))
+    def start_install(self,value):
+        if not isinstance(value,dict) or set(value)!={'voice'} or not isinstance(value['voice'],str) or value['voice'] not in VOICES:
+            raise ValueError('Choose a voice from the catalog')
+        if not self.models_dir or not self.models_dir.is_dir():raise ValueError('Voice installation storage is not configured')
+        voice=value['voice']
+        if self.installed(voice):return dict(status='already_installed')
+        if self.install_task and not self.install_task.done():raise ValueError('Another voice is installing; please wait')
+        self.install_cancel.clear();self.install_state=dict(voice=voice,stage='queued',bytes=0,total=0)
+        self.install_task=asyncio.create_task(self._install(voice))
+        return dict(status='queued',voice=voice)
+    async def _install(self,voice):
+        from .voice_install import install_voice
+        try:
+            await asyncio.to_thread(install_voice,self.models_dir,voice,VOICES[voice],self.install_state,self.install_cancel)
+            self.install_state.update(stage='installed')
+        except Exception:
+            self.install_state.update(stage='failed',message='Voice installation failed. Check available storage and the server connection, then retry.')
     def save(self,value):
         value=settings(value)
+        if not self.installed(value['voice']):raise ValueError('Install this voice before using it for calls')
         self.db.execute('DELETE FROM settings');self.db.execute('INSERT INTO settings VALUES(?)',(json.dumps(value),));self.db.commit()
         self.config=value;return dict(status='saved')
     def asset(self,identifier):
@@ -140,6 +171,7 @@ class Announcements:
         voice=voice or self.config['voice'];key=self.key(text,voice)
         if voice not in VOICES:raise ValueError('Choose an installed voice')
         try:
+            if not self.installed(voice):raise ValueError('Install this voice before generating it')
             async with self.lock:
                 if found:=self.cached(text,voice):return found
                 async with self.session.post(self.url+'/speak',json={'text':text,'voice':voice},headers={'Authorization':'Bearer '+self.token}) as response:
@@ -164,6 +196,7 @@ class Announcements:
             raise ValueError('Enter a short preview name and route')
         voice=value.get('voice',self.config['voice'])
         if voice not in VOICES:raise ValueError('Choose an installed voice')
+        if not self.installed(voice):raise ValueError('Install this voice before previewing it')
         text=phrase({'peer_name':value['caller'],'queue_name':value['route']},self.config)
         found=self.cached(text,voice)
         if not found:
