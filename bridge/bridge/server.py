@@ -143,6 +143,14 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             yield
             media.close()
 
+    speech = None
+    if media and os.environ.get('PIPER_URL') and os.environ.get('PIPER_TOKEN_FILE'):
+        from .announcements import Announcements
+        try:
+            speech = Announcements(os.environ.get('ANNOUNCEMENTS_DB','/data/announcements.sqlite3'),os.environ['PIPER_URL'],os.environ['PIPER_TOKEN_FILE'])
+        except (OSError,ValueError,__import__('sqlite3').Error):
+            logging.getLogger(__name__).warning('Caller announcements unavailable; call monitoring remains enabled')
+
     async def state(request):
         if token:
             expected = "Bearer " + token
@@ -152,6 +160,7 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
                                          headers={"WWW-Authenticate": "Bearer"})
         if 'ringtone' in request.query:
             raw=media.asset(request.query['ringtone']) if media else None
+            if raw is None and speech:raw=speech.asset(request.query['ringtone'])
             return web.Response(body=raw,content_type='audio/wav') if raw else web.json_response({'error':'not_found'},status=404)
         if 'photo' in request.query:
             raw=photos.asset(request.query['photo']) if photos else None
@@ -211,6 +220,9 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
                 except Exception:
                     pass
         if media:media.decorate(body)
+        if speech:
+            try:speech.decorate(body)
+            except (__import__('sqlite3').Error,ValueError):speech.status='speech_unavailable'
         body["own"]["presence"] = (dict(actions.own_presence) if actions else
                                       {"state": "unknown", "confirmed": False,
                                        "profile": "", "age_seconds": None})
@@ -319,6 +331,15 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
 
     app = web.Application(middlewares=[no_store], client_max_size=1024)
     if media:app.cleanup_ctx.append(media_lifetime)
+    if speech:
+        async def speech_lifetime(app):
+            await speech.start()
+            warmup=asyncio.create_task(speech.prewarm(config,partner.snapshot() if partner else None))
+            yield
+            warmup.cancel()
+            await asyncio.gather(warmup,return_exceptions=True)
+            await speech.close()
+        app.cleanup_ctx.append(speech_lifetime)
     if photos:
         async def photo_lifetime(app):
             yield
@@ -374,9 +395,10 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             result=json.loads(response.text);result.update(device_commands.admin_snapshot())
             if photos:result['photo_frame']=photos.snapshot(admin=True)
             if media:result['call_media']=media.snapshot()
+            if speech:result['announcements']=speech.snapshot()
             if partner: result['partner_settings'] = partner.admin_snapshot(result)
             return result
-        add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands, partner=partner, photos=photos, media=media)
+        add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands, partner=partner, photos=photos, media=media, speech=speech)
     if caller_book is not None:
         from .caller_review import add_routes
         add_routes(app, caller_book, lookup_admin_token, logos=logo_store)

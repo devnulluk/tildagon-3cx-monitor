@@ -63,11 +63,11 @@ class DeviceCommands:
         if not isinstance(data,dict) or set(data)-{'device','boot','seq','settings','ack','version'}:raise ValueError()
         device=data.get('device');settings=data.get('settings')
         allowed={'spaceagon':{'keyboard_brightness','ring_brightness','eeh_brightness','matrix_brightness','focus_brightness','focus_direction','theme','clock','focus_minutes','break_minutes','long_break_minutes','long_break_every','partner_revision','focus_phase','focus_paused','focus_remaining','frame_counter'},
-                 'waveshare':{'volume','priority_volume','brightness','muted','demo','page','frame_counter','presence_enabled','phone_nearby','partner_revision','photo_cached','photo_frames','photo_shown','ringtone_cached'}}
+                 'waveshare':{'volume','priority_volume','brightness','muted','demo','page','frame_counter','presence_enabled','phone_nearby','partner_revision','photo_cached','photo_frames','photo_shown','ringtone_cached','announcement_cached','announcements_played','announcement_preview'}}
         if device not in allowed or not isinstance(settings,dict) or set(settings)-allowed[device]:raise ValueError()
         if not isinstance(data.get('boot'),str) or not 1<=len(data['boot'])<=40 or type(data.get('seq')) is not int or data['seq']<0:raise ValueError()
-        for value in settings.values():
-            if type(value) not in (str,int,float,bool) or (isinstance(value,str) and len(value)>48):raise ValueError()
+        for field,value in settings.items():
+            if type(value) not in (str,int,float,bool) or (isinstance(value,str) and len(value)>(64 if field=='announcement_preview' else 48)):raise ValueError()
             if isinstance(value,float) and not __import__('math').isfinite(value):raise ValueError()
         if 'partner_revision' in settings and (type(settings['partner_revision']) is not int or settings['partner_revision'] < -1):raise ValueError()
         previous=self.reports.get(device)
@@ -99,7 +99,7 @@ class DeviceCommands:
         return {'devices':result,'command_history':[dict(v) for v in list(self.history.values())[-30:]]}
 
 
-def add_routes(app, token, get_state, actions, notifications, calendar, commands, partner=None, photos=None, media=None):
+def add_routes(app, token, get_state, actions, notifications, calendar, commands, partner=None, photos=None, media=None, speech=None):
     if not isinstance(token, str) or len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise ValueError('ADMIN_TOKEN must be at least 32 ASCII characters')
     async def page(request):
@@ -118,6 +118,7 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             if media and ('ringtonePreview' in request.query or 'callerPhoto' in request.query):
                 audio='ringtonePreview' in request.query
                 raw=media.asset(request.query['ringtonePreview' if audio else 'callerPhoto'],'audio' if audio else 'preview')
+                if raw is None and audio and speech:raw=speech.asset(request.query['ringtonePreview'])
                 return web.Response(body=raw,content_type='audio/wav' if audio else 'image/png') if raw else web.json_response({'error':'not_found'},status=404)
             if 'photoPreview' in request.query and photos:
                 raw=photos.asset(request.query['photoPreview'],preview=True)
@@ -131,6 +132,8 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             data = await request.clone(client_max_size=3*1024*1024 if (photos or media) else 8192).json()
             if not isinstance(data, dict): raise ValueError()
             action = request.match_info['action']
+            if action=='device' and speech and data.get('device')=='broker' and data.get('action') in ('announcement_settings','announcement_preview') and set(data)=={'device','action','value'}:
+                return web.json_response(speech.save(data['value']) if data['action']=='announcement_settings' else await speech.preview(data['value']))
             if action=='device' and media and data.get('device')=='broker' and data.get('action') in ('ringtone_upload','ringtone_rule','caller_photo') and set(data)=={'device','action','value'}:
                 return web.json_response(await media.change(data['action'],data['value']))
             if action == 'device' and photos and data.get('device')=='broker' and data.get('action') in ('photo_upload','photo_enabled','photo_remove') and set(data)=={'device','action','value'}:
@@ -161,7 +164,7 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             from .actions import ActionError
             if isinstance(error, ActionError):
                 return web.json_response({'error': error.code, 'message': error.message}, status=error.http_status)
-            if isinstance(error, ValueError) and isinstance(data, dict) and data.get('device') == 'broker' and data.get('action') in ('partner_settings','ringtone_upload','ringtone_rule','caller_photo'):
+            if isinstance(error, ValueError) and isinstance(data, dict) and data.get('device') == 'broker' and data.get('action') in ('partner_settings','ringtone_upload','ringtone_rule','caller_photo','announcement_settings','announcement_preview'):
                 return web.json_response({'error': 'invalid_partner_settings', 'message': str(error)}, status=400)
             return web.json_response({'error': 'request_failed', 'message': 'Check the setting or connection and try again.'}, status=400)
 

@@ -23,6 +23,9 @@ inline Snapshot parseState(JsonDocument& j,uint32_t now,const std::string& partn
     Call v;v.id=ascii(c["id"]|"",64);if(v.id.empty())continue;
     v.state=ascii(c["state"]|"",16);v.name=ascii(c["peer_name"]|"",80);v.number=ascii(c["peer_number"]|"",40);
     v.ringtoneId=ascii(c["ringtone_id"]|"",64);if(v.ringtoneId!="silent"&&(v.ringtoneId.size()!=64||v.ringtoneId.find_first_not_of("0123456789abcdef")!=std::string::npos))v.ringtoneId.clear();
+    v.announcementId=ascii(c["announcement_id"]|"",64);
+    if(v.announcementId.size()!=64||v.announcementId.find_first_not_of("0123456789abcdef")!=std::string::npos)v.announcementId.clear();
+    v.announcementVolume=std::max(0,std::min(75,c["announcement_volume"]|45));
     v.logoId=ascii(c["logo_id"]|"",64);v.kind=ascii(c["kind"]|"",20);v.priority=c["priority"]==true;v.incoming=c["direction"]=="inbound";
     // Empty queue fields are common: select the first nonempty route explicitly.
     for(const char *field:{"queue_name","queue_number","ring_group_name","ring_group_number","ddi_name","ddi"}) {
@@ -40,6 +43,12 @@ inline Snapshot parseState(JsonDocument& j,uint32_t now,const std::string& partn
   for(JsonVariant id:j["ringtone_assets"].as<JsonArray>()){
     std::string value=id.is<const char*>()?id.as<const char*>():"";
     if(s.ringtoneIds.size()<10&&value.size()==64&&value.find_first_not_of("0123456789abcdef")==std::string::npos)s.ringtoneIds.push_back(value);
+  }
+  s.announcementPreview=ascii(j["announcement_preview"]|"",64);
+  if(s.announcementPreview.size()!=64||s.announcementPreview.find_first_not_of("0123456789abcdef")!=std::string::npos)s.announcementPreview.clear();
+  for(JsonVariant id:j["announcement_assets"].as<JsonArray>()){
+    std::string value=id.is<const char*>()?id.as<const char*>():"";
+    if(s.announcementIds.size()<4&&value.size()==64&&value.find_first_not_of("0123456789abcdef")==std::string::npos)s.announcementIds.push_back(value);
   }
   for(JsonObject n:j["notifications"].as<JsonArray>()) {
     if(s.notices.size()>=16)break;

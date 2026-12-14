@@ -9,7 +9,8 @@ namespace spaceport {
 enum class View { Offline, Idle, Ringing, Call, Notice };
 enum class Cue { Silent, Direct, Internal, Queue, Group, Priority, Partner, Info, Urgent };
 struct Call {
-  std::string id, state, name, number, route, kind, logoId, ringtoneId;
+  std::string id, state, name, number, route, kind, logoId, ringtoneId, announcementId;
+  int announcementVolume=45;
   bool priority=false, partner=false, incoming=false;
   bool partnerDisplay=true;
   Cue partnerCue=Cue::Partner;
@@ -33,15 +34,16 @@ struct Snapshot {
   std::string condition,rain;
   bool calendarEnabled=false,calendarAvailable=false;
   std::vector<CalendarEvent> calendar;
-  std::vector<std::string> photoIds, ringtoneIds;
-  std::string commandId,commandAction,commandText;
+  std::vector<std::string> photoIds, ringtoneIds, announcementIds;
+  std::string commandId,commandAction,commandText,announcementPreview;
   int commandValue=0;
   int64_t commandExpires=0;
   int partnerRevision=-1;
 };
 struct Presentation {
   View view=View::Offline; Cue cue=Cue::Silent;
-  std::string id,title,subtitle,body,kind,ringtoneId;
+  std::string id,title,subtitle,body,kind,ringtoneId,announcementId;
+  int announcementVolume=45;
   uint32_t seconds=0; int progress=-1;
   bool priority=false,partner=false;
   int volumeOverride=-1;
@@ -90,7 +92,7 @@ class Engine {
     }
     if(own) {
       p.id="call:"+own->id;p.title=own->name.empty()?own->number:own->name;
-      p.ringtoneId=own->ringtoneId;p.subtitle=own->route;p.kind=own->kind;p.priority=own->priority;p.partner=own->partner&&own->partnerDisplay;
+      p.announcementId=own->announcementId;p.announcementVolume=own->announcementVolume;p.ringtoneId=own->ringtoneId;p.subtitle=own->route;p.kind=own->kind;p.priority=own->priority;p.partner=own->partner&&own->partnerDisplay;
       p.volumeOverride=own->partner?own->partnerVolume:-1;
       const bool ringing=own->incoming&&own->state=="ringing";
       p.view=ringing?View::Ringing:View::Call;

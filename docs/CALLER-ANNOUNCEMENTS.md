@@ -1,0 +1,39 @@
+# Caller announcements
+
+Waveshare firmware 0.15.0 supports a soft chime and one spoken caller announcement, followed by the existing repeating ringtone. Answering, silence, mute and phone presence stop speech as well as the ringtone. An explicitly silent ringtone assignment also suppresses announcements. Spaceagon remains responsible for call display and LEDs.
+
+## Mission Control
+
+The **Caller announcements** panel appears when the broker has Piper configured. Use it to enable/disable speech, set its volume independently (0–75), edit the normal and partner announcement sentences, and override name pronunciation by extension or external number.
+
+Supported placeholders are `{caller}` and `{route}`. The latter expands to “ through …” for a known queue or ring group, or an empty string. Default wording is “Incoming transmission from {caller}{route}.” The partner default is “Priority transmission from {caller}.” Existing partner settings supply the partner's name.
+
+Pronunciation overrides use one entry per line, for example `223 = Tim Brown`. Unknown numbers are announced as an unknown caller rather than read aloud. Names marked as guesses by the broker retain “likely” in speech.
+
+**Generate preview** prepares a playable browser preview. **Play preview on Waveshare** enables only after that exact file is reported cached by Waveshare. Device playback still obeys mute and presence, and is rejected during an active call. A successful command acknowledgement confirms dispatch; a listening check confirms the speaker result.
+
+## Private server deployment
+
+Build the `piper/` image separately from the broker. Its pinned Python runtime and `piper-tts==1.9.1` are isolated from the broker's Python environment. Download the requested [Majel Barrett model](https://github.com/Code-Genious/Piper-voices) separately; model files and generated personal announcements are not included in this public repository.
+
+Mount a private read-only `/models` directory containing `majel.onnx`, `majel.onnx.json` and `service.token`, all readable by UID 10001. Generate an independent random service token of at least 32 characters, and put a matching private copy at `/data/piper.token` for the broker.
+
+Connect broker and Piper to a dedicated Docker network with `internal: true`. Do not publish the Piper port. The broker keeps its existing networks and authentication, with these environment additions:
+
+```yaml
+PIPER_URL: http://piper:5000
+PIPER_TOKEN_FILE: /data/piper.token
+ANNOUNCEMENTS_DB: /data/announcements.sqlite3
+```
+
+Run the worker as UID/GID 10001, with a read-only root filesystem, a small `/tmp` tmpfs, no added capabilities and no-new-privileges. The deployed worker is limited to two CPUs and 768 MB. `/health` is local to the private network; `/speak` requires the separate service token. Text is bounded to 240 characters, output to 18 seconds of mono PCM, and processing is serialized. Neither text nor credentials are logged. ONNX runtime telemetry is disabled.
+
+The broker asynchronously converts speech to normalized mono 44.1 kHz WAV with fades and a soft leading chime. Its private SQLite cache retains up to 64 clips and persistent settings. Known configured contacts and the partner are warmed on startup; other wording is generated as needed. A new/uncached caller may initially use the normal ringtone while speech is being prepared and downloaded. Piper/storage failures leave normal call monitoring and ringtones working.
+
+Waveshare retrieves speech through the existing bearer-protected `/v1/state?ringtone=…` path. Files use the same bounded, streamed, SHA256-verified flash cache as uploaded ringtones. No extra public route, cloud speech service or microSD is required. Templates/pronunciation edits create new cached wording on the next matching call; old cache entries expire by capacity.
+
+## Validation and recovery
+
+Tests cover fragmented HTTP audio, persistence, deduplication, unknown/likely names, incoming-only generation, silent assignments, protected preview routes and once-per-call selection. Firmware host tests also cover rejected IDs, volume bounds, mute/away gating and answered calls. Hardware installation verifies physical device identity, application flash and unchanged NVS without writing the existing audio filesystem.
+
+Keep the prior application image and Compose file for rollback. Disabling announcements in Mission Control leaves all existing ringtone rules intact. Removing the Piper environment additions disables this feature without deleting its private database. Restore the previous image/Compose only if the wider broker needs rollback; preserve `/data` and the calendar's current connection settings.

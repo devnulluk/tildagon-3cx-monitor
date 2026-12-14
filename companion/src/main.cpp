@@ -17,6 +17,7 @@
 #include "festive_audio.h"
 #include "festive_pcm.h"
 #include "audio_cache.h"
+#include "announcement_gate.h"
 #include <mbedtls/sha256.h>
 #include <mbedtls/platform.h>
 #include "protocol.h"
@@ -31,7 +32,7 @@ static constexpr uint32_t WELCOME_DURATION_MS=1900;
 #endif
 
 using namespace spaceport;
-static constexpr char VERSION[]="0.14.7";
+static constexpr char VERSION[]="0.15.0";
 Preferences prefs;
 PhonePresence presence;
 volatile bool presenceAudioAllowed=true;
@@ -66,6 +67,8 @@ SpaceportCanvas screen;
 volatile Cue audioCue=Cue::Silent;
 volatile bool christmasRing=false;
 static std::string audioCustomId;
+static bool audioIntro=false,audioIntroDone=false;
+static uint32_t announcementsPlayed=0;
 static std::vector<std::string> cachedRingtones;
 static volatile int ringtoneHttp=0,ringtoneStage=0,ringtoneExpected=0,ringtoneErrno=0;
 static volatile uint32_t ringtoneBytes=0;
@@ -109,7 +112,7 @@ static void provision(const String& line) {
   if(j["command"]=="presence_enable"){presence.enable(true);Serial.println("PRESENCE_ENABLED");return;}
   if(j["command"]=="status") {
     JsonDocument result;result["version"]=VERSION;result["wifi_connected"]=WiFi.status()==WL_CONNECTED;result["ip"]=WiFi.localIP().toString();result["display_ready"]=displayReady;result["audio_ready"]=audioReady;result["audio_filesystem"]=audioFsReady;result["audio_nonzero_samples"]=audioNonzeroSamples;result["audio_write_status"]=audioWriteStatus;result["audio_bytes_written"]=audioBytesWritten;result["audio_short_writes"]=audioShortWrites;result["test_tone_active"]=toneUntil&&int32_t(toneUntil-millis())>0;result["clock_ready"]=time(nullptr)>1700000000;
-    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;result["audio_fs_total"]=audioFsReady?LittleFS.totalBytes():0;result["audio_fs_used"]=audioFsReady?LittleFS.usedBytes():0;result["ringtone_expected"]=ringtoneExpected;result["ringtone_http"]=ringtoneHttp;result["ringtone_stage"]=ringtoneStage;result["ringtone_bytes"]=ringtoneBytes;result["ringtone_cached"]=cachedRingtones.size();result["photo_cached"]=photoCached;result["photo_frames"]=photoFrames;xSemaphoreGive(stateLock);
+    xSemaphoreTake(stateLock,portMAX_DELAY);result["feed_live"]=dashboard.fresh(millis());result["phone_live"]=engine.fresh(millis());result["partner_revision"]=latest.partnerRevision;result["audio_fs_total"]=audioFsReady?LittleFS.totalBytes():0;result["audio_fs_used"]=audioFsReady?LittleFS.usedBytes():0;result["ringtone_expected"]=ringtoneExpected;result["ringtone_http"]=ringtoneHttp;result["ringtone_stage"]=ringtoneStage;result["ringtone_bytes"]=ringtoneBytes;result["announcements_played"]=announcementsPlayed;result["announcement_active"]=audioIntro;result["ringtone_cached"]=cachedRingtones.size();result["photo_cached"]=photoCached;result["photo_frames"]=photoFrames;xSemaphoreGive(stateLock);
     auto ps=presence.status();result["presence_enabled"]=ps.enabled;result["phone_enrolled"]=ps.enrolled;result["phone_nearby"]=ps.nearby(millis());result["pairing"]=presence.pairing();
     Serial.print("SPACEPORT_STATUS ");serializeJson(result,Serial);Serial.println();return;
   }
@@ -191,8 +194,8 @@ static void ringtoneTask(void*){
   if(!audioFsReady||!configured||WiFi.status()!=WL_CONNECTED){vTaskDelay(pdMS_TO_TICKS(2000));continue;}
   std::vector<std::string> wanted;std::string playing;bool busy=false;
   xSemaphoreTake(stateLock,portMAX_DELAY);playing=audioCustomId;
-  for(const auto& c:latest.calls)if(active(c)){busy=true;if(validLogoId(c.ringtoneId))wanted.push_back(c.ringtoneId);}
-  if(!busy)for(const auto& id:latest.ringtoneIds)if(wanted.size()<3)wanted.push_back(id);
+  for(const auto& c:latest.calls)if(active(c)){busy=true;if(validLogoId(c.announcementId))wanted.push_back(c.announcementId);if(validLogoId(c.ringtoneId))wanted.push_back(c.ringtoneId);}
+  if(!busy){for(const auto& id:latest.ringtoneIds)if(wanted.size()<2)wanted.push_back(id);for(const auto& id:latest.announcementIds)if(wanted.size()<5)wanted.push_back(id);}
   xSemaphoreGive(stateLock);LittleFS.mkdir("/r");
   for(const auto& id:wanted){
    xSemaphoreTake(stateLock,portMAX_DELAY);bool known=audioCached(id);xSemaphoreGive(stateLock);if(known||!validLogoId(id))continue;
@@ -301,7 +304,7 @@ static void networkTask(void*) {
           lastReport=millis();JsonDocument report;report["device"]="waveshare";report["boot"]=reportBoot;report["seq"]=++reportSeq;report["version"]=VERSION;
           xSemaphoreTake(stateLock,portMAX_DELAY);
           auto settings=report["settings"].to<JsonObject>();settings["volume"]=volume;settings["priority_volume"]=priorityVolume;settings["brightness"]=brightness;settings["muted"]=permanentMute;settings["demo"]=demo;settings["page"]=page;settings["frame_counter"]=renderCounter;settings["presence_enabled"]=presence.status().enabled;settings["phone_nearby"]=presence.allows();
-          settings["ringtone_cached"]=cachedRingtones.size();settings["partner_revision"]=latest.partnerRevision;settings["photo_cached"]=photoCached;settings["photo_frames"]=photoFrames;settings["photo_shown"]=photoShown;
+          settings["announcement_preview"]=audioCached(latest.announcementPreview)?latest.announcementPreview:"";settings["announcement_cached"]=0;for(const auto& id:latest.announcementIds)if(audioCached(id))settings["announcement_cached"]=settings["announcement_cached"].as<int>()+1;settings["announcements_played"]=announcementsPlayed;settings["ringtone_cached"]=cachedRingtones.size();settings["partner_revision"]=latest.partnerRevision;settings["photo_cached"]=photoCached;settings["photo_frames"]=photoFrames;settings["photo_shown"]=photoShown;
           if(!reportedCommand.empty()){report["ack"]["id"]=reportedCommand;report["ack"]["status"]=reportedCommandStatus;}
           xSemaphoreGive(stateLock);String json;serializeJson(report,json);
           if(http.begin(tls,origin+"/v1/state")){http.addHeader("Authorization","Bearer "+token);http.addHeader("Content-Type","application/json");networkReportStatus=http.POST(json);BoundedResponse reply;http.writeToStream(&reply);http.end();}
@@ -344,6 +347,11 @@ static void audioTask(void*) {
       size_t got=wav.read(pcm+pcmBytes,needed-pcmBytes);pcmBytes+=got;
       if(pcmBytes==needed||!audioRepeat)break;
       if(!got&&wav.size()<=44)break;if(!wav.seek(44))break;
+    }
+    if(cue!=Cue::Silent&&wavReady&&!pcmBytes){
+      xSemaphoreTake(stateLock,portMAX_DELAY);
+      if(audioIntro&&!audioIntroDone&&audioStarted==start&&audioCustomId==custom){audioIntroDone=true;announcementsPlayed++;}
+      xSemaphoreGive(stateLock);
     }
     uint32_t nonzero=0,blockNow=millis();bool pipeActive=pipeUntil&&int32_t(pipeUntil-blockNow)>0&&cue==Cue::Silent&&!permanentMute&&presenceAudioAllowed;
     if(pipeStarted!=lastPipeStart){lastPipeStart=pipeStarted;pipePosition=0;}
@@ -392,17 +400,23 @@ static void audioTask(void*) {
 static void setSound(const Presentation& p) {
   if(p.view==View::Ringing)toneUntil=0;
   if(p.view==View::Ringing||p.view==View::Call||p.view==View::Notice)pipeUntil=0;
+  static AnnouncementGate gate;static std::string introCall;static bool lastIntro=false;
   static std::string lastId;static Cue last=Cue::Silent;static bool lastFestive=false;static std::string lastCustom;
   std::string custom;
   xSemaphoreTake(stateLock,portMAX_DELAY);if(p.cue!=Cue::Silent&&validLogoId(p.ringtoneId)&&audioCached(p.ringtoneId))custom=p.ringtoneId;xSemaphoreGive(stateLock);
+  xSemaphoreTake(stateLock,portMAX_DELAY);
+  if(audioIntroDone){gate.finish(introCall);audioIntroDone=false;}
+  const bool intro=gate.choose(p,presence.allows()&&!permanentMute&&(!demo||demoAudio||p.priority),validLogoId(p.announcementId)&&audioCached(p.announcementId));
+  xSemaphoreGive(stateLock);
+  if(intro)custom=p.announcementId;
   bool wantFestive=custom.empty()&&christmas(time(nullptr))&&p.view==View::Ringing&&p.cue!=Cue::Silent;
   if(!presence.allows()||permanentMute||(demo&&!demoAudio&&!p.priority)) {pipeUntil=0;audioCue=Cue::Silent;christmasRing=false;lastFestive=false;last=Cue::Silent;lastId=p.id;return;}
   if(p.view==View::Notice&&p.id==lastId&&p.cue==Cue::Silent) {
     if(millis()-audioStarted>900)audioCue=Cue::Silent;
     return;
   }
-  const int desiredVolume=p.volumeOverride>=0?std::max(0,std::min(75,p.volumeOverride)):p.priority?priorityVolume:volume;
-  if(p.cue!=last||p.id!=lastId||audioVolume!=desiredVolume||wantFestive!=lastFestive||custom!=lastCustom) {xSemaphoreTake(stateLock,portMAX_DELAY);audioCustomId=custom;xSemaphoreGive(stateLock);lastCustom=custom;christmasRing=wantFestive;lastFestive=wantFestive;audioCue=Cue::Silent;audioStarted=millis();audioRepeat=p.view==View::Ringing;
+  const int desiredVolume=intro?p.announcementVolume:p.volumeOverride>=0?std::max(0,std::min(75,p.volumeOverride)):p.priority?priorityVolume:volume;
+  if(p.cue!=last||p.id!=lastId||audioVolume!=desiredVolume||wantFestive!=lastFestive||custom!=lastCustom||intro!=lastIntro) {xSemaphoreTake(stateLock,portMAX_DELAY);audioCustomId=custom;audioIntro=intro;audioIntroDone=false;xSemaphoreGive(stateLock);if(intro)introCall=p.id;lastIntro=intro;lastCustom=custom;christmasRing=wantFestive;lastFestive=wantFestive;audioCue=Cue::Silent;audioStarted=millis();audioRepeat=p.view==View::Ringing&&!intro;
     audioVolume=desiredVolume;audioCue=p.cue;last=p.cue;lastId=p.id;}
 }
 
@@ -421,7 +435,7 @@ static void webSetup() {
     String out;serializeJson(j,out);web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out);
   });
   web.on("/",HTTP_GET,[]{if(authenticate())web.send(200,"text/html",FPSTR(WEB_PAGE));});
-  web.on("/status",HTTP_GET,[]{if(!authenticate())return;JsonDocument j;xSemaphoreTake(stateLock,portMAX_DELAY);j["live"]=dashboard.fresh(millis());j["phone_live"]=engine.fresh(millis());xSemaphoreGive(stateLock);j["network_status"]=networkStatus;j["report_status"]=networkReportStatus;j["request_ms"]=networkRequestMs;j["feed_age_ms"]=networkGoodAt?millis()-networkGoodAt:0xffffffff;j["network_successes"]=networkSuccesses;j["network_failures"]=networkFailures;j["wifi_rssi"]=WiFi.RSSI();j["uptime_ms"]=millis();j["version"]=VERSION;j["muted"]=permanentMute;j["demo"]=demo;j["volume"]=volume;j["brightness"]=brightness;j["ringtone_errno"]=ringtoneErrno;j["ringtone_cached"]=cachedRingtones.size();j["ringtone_stage"]=ringtoneStage;j["ringtone_expected"]=ringtoneExpected;j["ringtone_bytes"]=ringtoneBytes;j["ringtone_http"]=ringtoneHttp;j["audio_fs_total"]=audioFsReady?LittleFS.totalBytes():0;j["audio_fs_used"]=audioFsReady?LittleFS.usedBytes():0;j["audio_ready"]=audioReady;j["welcome_call_day"]=dailyWelcomeCall.lastDay;j["welcome_call_active"]=pipeUntil&&int32_t(pipeUntil-millis())>0;j["audio_nonzero_samples"]=audioNonzeroSamples;j["free_heap"]=ESP.getFreeHeap();j["minimum_heap"]=ESP.getMinFreeHeap();auto ps=presence.status();j["presence_enabled"]=ps.enabled;j["phone_enrolled"]=ps.enrolled;j["phone_nearby"]=ps.nearby(millis());j["presence_rssi"]=ps.rssi;j["presence_threshold"]=ps.threshold;j["presence_timeout"]=ps.grace/1000;j["pairing"]=presence.pairing();String out;serializeJson(j,out);web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out);});
+  web.on("/status",HTTP_GET,[]{if(!authenticate())return;JsonDocument j;xSemaphoreTake(stateLock,portMAX_DELAY);j["live"]=dashboard.fresh(millis());j["phone_live"]=engine.fresh(millis());xSemaphoreGive(stateLock);j["network_status"]=networkStatus;j["report_status"]=networkReportStatus;j["request_ms"]=networkRequestMs;j["feed_age_ms"]=networkGoodAt?millis()-networkGoodAt:0xffffffff;j["network_successes"]=networkSuccesses;j["network_failures"]=networkFailures;j["wifi_rssi"]=WiFi.RSSI();j["uptime_ms"]=millis();j["version"]=VERSION;j["muted"]=permanentMute;j["demo"]=demo;j["volume"]=volume;j["brightness"]=brightness;j["ringtone_errno"]=ringtoneErrno;j["announcements_played"]=announcementsPlayed;j["announcement_active"]=audioIntro;j["ringtone_cached"]=cachedRingtones.size();j["ringtone_stage"]=ringtoneStage;j["ringtone_expected"]=ringtoneExpected;j["ringtone_bytes"]=ringtoneBytes;j["ringtone_http"]=ringtoneHttp;j["audio_fs_total"]=audioFsReady?LittleFS.totalBytes():0;j["audio_fs_used"]=audioFsReady?LittleFS.usedBytes():0;j["audio_ready"]=audioReady;j["welcome_call_day"]=dailyWelcomeCall.lastDay;j["welcome_call_active"]=pipeUntil&&int32_t(pipeUntil-millis())>0;j["audio_nonzero_samples"]=audioNonzeroSamples;j["free_heap"]=ESP.getFreeHeap();j["minimum_heap"]=ESP.getMinFreeHeap();auto ps=presence.status();j["presence_enabled"]=ps.enabled;j["phone_enrolled"]=ps.enrolled;j["phone_nearby"]=ps.nearby(millis());j["presence_rssi"]=ps.rssi;j["presence_threshold"]=ps.threshold;j["presence_timeout"]=ps.grace/1000;j["pairing"]=presence.pairing();String out;serializeJson(j,out);web.sendHeader("Cache-Control","no-store");web.send(200,"application/json",out);});
   web.on("/action",HTTP_POST,[]{
     if(!authenticate())return;
     if(web.header("X-Spaceport")!="1"||web.arg("plain").length()>256){web.send(400);return;}
@@ -508,7 +522,7 @@ void loop() {
     else if(a=="ringtone_test"){
       bool onCall=false;for(const auto& call:latest.calls)if(active(call))onCall=true;
       if(!onCall&&validLogoId(latest.commandText)&&audioCached(latest.commandText)){
-        toneUntil=pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=false;audioCustomId=latest.commandText;audioCue=Cue::Info;
+        audioIntro=false;audioIntroDone=false;toneUntil=pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=false;audioCustomId=latest.commandText;audioCue=Cue::Info;
       }else commandAccepted=false;
     }
     else if(a=="test"){toneUntil=0;pipeUntil=0;audioStarted=millis();audioRepeat=false;audioVolume=volume;christmasRing=christmas(time(nullptr));audioCustomId.clear();audioCue=Cue::Info;}
