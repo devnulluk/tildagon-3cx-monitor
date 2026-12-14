@@ -16,7 +16,11 @@ from pathlib import Path
 import aiohttp
 from .call_media import prepare_audio, person_key
 
-DEFAULTS = dict(enabled=True, volume=45,
+_catalog=Path(__file__).with_name('voices.json')
+if not _catalog.exists():_catalog=Path(__file__).parents[2]/'piper'/'voices.json'
+VOICES=json.loads(_catalog.read_text(encoding='utf-8'))
+
+DEFAULTS = dict(enabled=True, volume=45, voice='majel',
     template='Incoming transmission from {caller}{route}.',
     partner_template='Priority transmission from {caller}.', pronunciations={})
 
@@ -25,6 +29,8 @@ def settings(value):
         raise ValueError('Invalid announcement settings')
     if type(value['enabled']) is not bool or type(value['volume']) is not int or not 0 <= value['volume'] <= 75:
         raise ValueError('Use an announcement volume from 0 to 75')
+    if not isinstance(value['voice'],str) or value['voice'] not in VOICES:
+        raise ValueError('Choose an installed voice')
     for field in ('template', 'partner_template'):
         text=value[field]
         if not isinstance(text,str) or not 1<=len(text)<=160 or any(ord(c)<32 for c in text):
@@ -88,7 +94,9 @@ class Announcements:
         self.db=sqlite3.connect(path);self.db.row_factory=sqlite3.Row
         self.db.executescript('CREATE TABLE IF NOT EXISTS settings(value TEXT); CREATE TABLE IF NOT EXISTS clips(key TEXT PRIMARY KEY,id TEXT,audio BLOB,used REAL);')
         row=self.db.execute('SELECT value FROM settings').fetchone()
-        self.config=settings(json.loads(row[0])) if row else dict(DEFAULTS,pronunciations={})
+        previous=json.loads(row[0]) if row else dict(DEFAULTS,pronunciations={})
+        previous.setdefault('voice','majel')
+        self.config=settings(previous)
         self.pending={};self.failed={};self.session=None;self.lock=asyncio.Lock();self.status='ready';self.preview_id=''
         self.db.commit();os.chmod(path,0o600)
     async def start(self):
@@ -109,7 +117,7 @@ class Announcements:
         if self.session:await self.session.close()
         self.db.close()
     def snapshot(self):
-        return dict(self.config,status=self.status,cached=self.db.execute('SELECT COUNT(*) FROM clips').fetchone()[0])
+        return dict(self.config,voices=[dict(id=k,name=v['name']) for k,v in VOICES.items()],status=self.status,cached=self.db.execute('SELECT COUNT(*) FROM clips').fetchone()[0])
     def save(self,value):
         value=settings(value)
         self.db.execute('DELETE FROM settings');self.db.execute('INSERT INTO settings VALUES(?)',(json.dumps(value),));self.db.commit()
@@ -119,20 +127,22 @@ class Announcements:
         row=self.db.execute('SELECT audio FROM clips WHERE id=?',(identifier,)).fetchone()
         return bytes(row[0]) if row else None
     @staticmethod
-    def key(text):return hashlib.sha256(('majel-v1\0'+text).encode()).hexdigest()
-    def cached(self,text):
-        row=self.db.execute('SELECT id FROM clips WHERE key=?',(self.key(text),)).fetchone()
+    def key(text,voice='majel'):return hashlib.sha256((voice+'-v1\0'+text).encode()).hexdigest()
+    def cached(self,text,voice=None):
+        voice=voice or self.config['voice']
+        row=self.db.execute('SELECT id FROM clips WHERE key=?',(self.key(text,voice),)).fetchone()
         return row[0] if row else None
-    def enqueue(self,text):
-        key=self.key(text)
+    def enqueue(self,text,voice=None):
+        voice=voice or self.config['voice'];key=self.key(text,voice)
         if key not in self.pending and len(self.pending)<8 and time.time()-self.failed.get(key,0)>60:
-            self.pending[key]=asyncio.create_task(self.generate(text))
-    async def generate(self,text):
-        key=self.key(text)
+            self.pending[key]=asyncio.create_task(self.generate(text,voice))
+    async def generate(self,text,voice=None):
+        voice=voice or self.config['voice'];key=self.key(text,voice)
+        if voice not in VOICES:raise ValueError('Choose an installed voice')
         try:
             async with self.lock:
-                if found:=self.cached(text):return found
-                async with self.session.post(self.url+'/speak',json={'text':text},headers={'Authorization':'Bearer '+self.token}) as response:
+                if found:=self.cached(text,voice):return found
+                async with self.session.post(self.url+'/speak',json={'text':text,'voice':voice},headers={'Authorization':'Bearer '+self.token}) as response:
                     if response.status!=200:raise ValueError('Speech unavailable')
                     chunks=[];size=0
                     async for chunk in response.content.iter_chunked(32768):
@@ -150,15 +160,17 @@ class Announcements:
             self.failed[key]=time.time();self.status='speech_unavailable';return None
         finally:self.pending.pop(key,None)
     async def preview(self,value):
-        if not isinstance(value,dict) or set(value)!={'caller','route'} or not all(isinstance(v,str) and len(v)<=80 for v in value.values()):
+        if not isinstance(value,dict) or set(value) not in ({'caller','route'},{'caller','route','voice'}) or not all(isinstance(v,str) and len(v)<=80 for v in value.values()):
             raise ValueError('Enter a short preview name and route')
+        voice=value.get('voice',self.config['voice'])
+        if voice not in VOICES:raise ValueError('Choose an installed voice')
         text=phrase({'peer_name':value['caller'],'queue_name':value['route']},self.config)
-        found=self.cached(text)
+        found=self.cached(text,voice)
         if not found:
-            self.enqueue(text);task=self.pending.get(self.key(text))
+            self.enqueue(text,voice);task=self.pending.get(self.key(text,voice))
             found=await asyncio.shield(task) if task else None
         if not found:raise ValueError('Piper is unavailable; normal ringtones remain enabled')
-        self.preview_id=found;return dict(status='ready',id=found)
+        self.preview_id=found;return dict(status='ready',id=found,voice=voice)
     def decorate(self,body):
         if not self.config['enabled'] or not body.get('connected'):return
         warm=[]

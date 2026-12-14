@@ -4,6 +4,8 @@ import json
 import tempfile
 import unittest
 import wave
+import array
+import math
 from pathlib import Path
 from aiohttp import web
 from aiohttp.test_utils import TestServer, TestClient
@@ -11,22 +13,22 @@ from bridge.admin import add_routes, DeviceCommands
 from bridge.call_media import CallMedia
 from bridge.announcements import Announcements, DEFAULTS, phrase, settings
 
-def wav():
+def wav(seed=0):
     b=io.BytesIO()
     with wave.open(b,'wb') as f:
-        f.setnchannels(1);f.setsampwidth(2);f.setframerate(22050);f.writeframes(b'\x10\x01'*11025)
+        f.setnchannels(1);f.setsampwidth(2);f.setframerate(22050);f.writeframes(array.array('h',[int(8000*math.sin(2*math.pi*(300+seed)*i/22050)) for i in range(11025)]).tobytes())
     return b.getvalue()
 
 class SpeechTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.tmp=tempfile.TemporaryDirectory();self.path=Path(self.tmp.name);self.count=0;self.fail=False
+        self.tmp=tempfile.TemporaryDirectory();self.path=Path(self.tmp.name);self.count=0;self.fail=False;self.requests=[]
         (self.path/'token').write_text('a'*40)
         async def speak(request):
             self.assertEqual(request.headers['Authorization'],'Bearer '+'a'*40)
-            self.count+=1;await asyncio.sleep(.02)
+            self.requests.append(await request.json());self.count+=1;await asyncio.sleep(.02)
             if self.fail:return web.Response(status=503)
             response=web.StreamResponse(headers={'Content-Type':'audio/wav'});await response.prepare(request)
-            raw=wav()
+            raw=wav(sum(ord(c) for c in self.requests[-1].get('voice','majel')))
             for at in range(0,len(raw),3000):
                 await response.write(raw[at:at+3000]);await asyncio.sleep(.001)
             await response.write_eof();return response
@@ -61,6 +63,36 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self.speech.save(dict(DEFAULTS,enabled=False,pronunciations={}))
         self.speech.decorate(dict(connected=True,own=dict(calls=[dict(state='ringing',direction='inbound',peer_name='Other')])))
         self.assertFalse(self.speech.pending)
+    async def test_try_voice_without_saving_and_separate_cache(self):
+        first=await self.speech.preview(dict(caller='Example',route='IT',voice='hal9000'))
+        again=await self.speech.preview(dict(caller='Example',route='IT',voice='hal9000'))
+        self.assertEqual(first['id'],again['id']);self.assertEqual(self.count,1)
+        self.assertEqual(self.speech.config['voice'],'majel')
+        original=await self.speech.preview(dict(caller='Example',route='IT',voice='majel'))
+        self.assertNotEqual(first['id'],original['id']);self.assertEqual(self.count,2)
+        self.assertEqual([r['voice'] for r in self.requests],['hal9000','majel'])
+    async def test_queued_generation_captures_voice_before_setting_changes(self):
+        text='Incoming transmission from Example.'
+        self.speech.enqueue(text)
+        self.speech.save(dict(DEFAULTS,voice='jarvis',pronunciations={}))
+        await asyncio.gather(*list(self.speech.pending.values()))
+        self.assertEqual(self.requests[-1]['voice'],'majel')
+        self.assertIsNotNone(self.speech.cached(text,'majel'))
+        self.assertIsNone(self.speech.cached(text,'jarvis'))
+    async def test_old_settings_migrate_and_selected_voice_persists(self):
+        old=dict(DEFAULTS,pronunciations={});old.pop('voice')
+        self.speech.db.execute('INSERT INTO settings VALUES(?)',(json.dumps(old),));self.speech.db.commit()
+        await self.speech.close()
+        self.speech=Announcements(str(self.path/'speech.db'),'http://localhost:'+str(self.server.port),str(self.path/'token'));await self.speech.start()
+        self.assertEqual(self.speech.config['voice'],'majel')
+        self.speech.save(dict(DEFAULTS,voice='glados',pronunciations={}))
+        await self.speech.close()
+        self.speech=Announcements(str(self.path/'speech.db'),'http://localhost:'+str(self.server.port),str(self.path/'token'));await self.speech.start()
+        self.assertEqual(self.speech.config['voice'],'glados')
+    async def test_unlisted_voice_is_rejected_without_request_or_setting_change(self):
+        with self.assertRaises(ValueError):await self.speech.preview(dict(caller='Example',route='',voice='../secret'))
+        with self.assertRaises(ValueError):self.speech.save(dict(DEFAULTS,voice='unknown',pronunciations={}))
+        self.assertEqual(self.count,0);self.assertEqual(self.speech.config['voice'],'majel')
     async def test_worker_failure_leaves_ringing_unchanged(self):
         self.fail=True
         call=dict(id='ring',state='ringing',direction='inbound',peer_name='Example',ringtone_id='a'*64)

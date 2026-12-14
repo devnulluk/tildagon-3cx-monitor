@@ -1,0 +1,8 @@
+{
+  "majel": {"name": "Majel Barrett — Star Trek computer", "archive": "MajelBarrett.zip"},
+  "hal9000": {"name": "HAL 9000", "archive": "HAL9000.zip"},
+  "jarvis": {"name": "J.A.R.V.I.S.", "archive": "JARVIS.zip"},
+  "glados": {"name": "GLaDOS", "archive": "GLaDOS.zip"},
+  "alexa": {"name": "Alexa", "archive": "Alexa.zip"},
+  "alfred": {"name": "Alfred Pennyworth", "archive": "AlfredPennyworth.zip"}
+}
