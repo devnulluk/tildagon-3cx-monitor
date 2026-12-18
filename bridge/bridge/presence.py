@@ -2,8 +2,8 @@
 
 This is the same private MyPhone protocol used by that PBX's Web Client, not the
 public Call Control API. It needs a separate grant for the configured own user.
-Only self ProfileId changes and targeted contact-number reads are encoded;
-TargetExtension and bulk contact downloads are never supported.
+Only self ProfileId changes and read-only visible contact queries are encoded;
+TargetExtension writes are never supported. Contact enumeration is bounded and paged.
 No authentication secret, MyInfo payload, or server error body is logged.
 """
 
@@ -602,7 +602,7 @@ class MyPhonePresenceProvider:
                                        if field == 1 and wire == 0), None)
                     if identifier == 201:
                         self._queue_frame(raw)
-                    elif identifier == 240:
+                    elif identifier in (240, 202):
                         self._queue_frame(raw, self._contact_frames)
                 elif message.type == aiohttp.WSMsgType.ERROR:
                     raise PresenceError("Own-user notification channel is unavailable")
@@ -786,6 +786,30 @@ class MyPhonePresenceProvider:
         """Read one current internal peer through the same self-scoped grant."""
         body = encode_extension_lookup(extension)
         return await self._lookup_exact(body, lambda raw: decode_extension_lookup(raw, extension), timeout)
+
+    async def list_contacts(self, limit=2000):
+        """Page through this user's visible company/personal books and directory."""
+        result=[]
+        for offset in range(0, min(limit, 2000), 50):
+            body=b'\x0a\x00'+b'\x10'+_varint(offset)+b'\x18'+_varint(50)
+            for source in (1,2048,4096,8192,16384,32768,65536,131072,262144):
+                body+=b'\x20'+_varint(source)
+            envelope=b'\x08'+_varint(560)+_varint((560<<3)|2)+_varint(len(body))+body
+            def decode(raw):
+                entries=[];total=0
+                for field,wire,value in _fields(_message(raw,202)):
+                    if field==2 and wire==0:total=value
+                    elif field==1 and wire==2:
+                        fields={f:_string(v,256) for f,w,v in _fields(value) if w==2 and f in (2,3,4,5,7,8,9,11,12,14)}
+                        name=' '.join(filter(None,(fields.get(2),fields.get(3)))) or fields.get(7,'')
+                        numbers=[fields[f] for f in (4,5,8,9,11,12,14) if fields.get(f)]
+                        if name and numbers:entries.append(dict(name=name,numbers=numbers))
+                return entries,total
+            entries,total=await self._lookup_exact(envelope,decode,4.5)
+            result.extend(entries)
+            if offset+50>=total:break
+            await asyncio.sleep(.15)
+        return result
 
     async def set_dnd(self, enabled):
         if not isinstance(enabled, bool):

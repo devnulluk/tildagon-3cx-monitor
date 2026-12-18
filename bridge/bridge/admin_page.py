@@ -62,3 +62,8 @@ from .call_media_page import SECTION as MEDIA_SECTION, SCRIPT as MEDIA_SCRIPT
 PAGE = PAGE.replace('<article class=wide><div class=eyebrow>INCOMING SIGNAL', MEDIA_SECTION+'<article class=wide><div class=eyebrow>INCOMING SIGNAL')
 PAGE = PAGE.replace('syncDevices(state);','syncDevices(state);syncCallMedia(state);')
 PAGE = PAGE.replace('</script></html>',MEDIA_SCRIPT+'</script></html>')
+
+from .device_preview_page import SECTION as PREVIEW_SECTION, SCRIPT as PREVIEW_SCRIPT
+PAGE=PAGE.replace('</main>',PREVIEW_SECTION.replace('<article class=wide>','<article class=wide id=deviceObservatory>',1)+'</main>')
+PAGE=PAGE.replace('<main', '<p><a href="#deviceObservatory">Open device previews ↓</a></p><main',1)
+PAGE=PAGE.replace('</script></html>',PREVIEW_SCRIPT+'</script></html>')

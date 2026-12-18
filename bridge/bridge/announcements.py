@@ -94,27 +94,71 @@ class Announcements:
         if not re.fullmatch(r'http://[a-zA-Z0-9_-]+:[0-9]+',self.url) or len(self.token)<32:
             raise ValueError('Use the private Piper service')
         self.db=sqlite3.connect(path);self.db.row_factory=sqlite3.Row
-        self.db.executescript('CREATE TABLE IF NOT EXISTS settings(value TEXT); CREATE TABLE IF NOT EXISTS clips(key TEXT PRIMARY KEY,id TEXT,audio BLOB,used REAL);')
+        self.db.executescript('CREATE TABLE IF NOT EXISTS preparation(value TEXT); CREATE TABLE IF NOT EXISTS directory(number TEXT PRIMARY KEY,name TEXT); CREATE TABLE IF NOT EXISTS settings(value TEXT); CREATE TABLE IF NOT EXISTS clips(key TEXT PRIMARY KEY,id TEXT,audio BLOB,used REAL);')
         row=self.db.execute('SELECT value FROM settings').fetchone()
         previous=json.loads(row[0]) if row else dict(DEFAULTS,pronunciations={})
         previous.setdefault('voice','majel')
         self.config=settings(previous)
         self.pending={};self.failed={};self.session=None;self.lock=asyncio.Lock();self.status='ready';self.preview_id=''
         self.models_dir=Path(models_dir or os.environ['PIPER_MODELS_DIR']) if models_dir or os.environ.get('PIPER_MODELS_DIR') else None
+        self.warm_task=None;self.warm_source=None;self.warm_config={};self.warm_partner=None;self.warm_state={'stage':'idle'};self.warm_ids=[]
         self.install_task=None;self.install_cancel=threading.Event();self.install_state={'stage':'idle'}
         self.db.commit();os.chmod(path,0o600)
     async def start(self):
         self.session=aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25))
+    def _preparation_status(self):
+        self.db.execute('DELETE FROM preparation');self.db.execute('INSERT INTO preparation VALUES(?)',(json.dumps(self.warm_state),));self.db.commit()
+    def contact_names(self):
+        return dict(self.db.execute('SELECT number,name FROM directory'))
+    def start_prewarm(self):
+        if self.warm_task and not self.warm_task.done():return {'status':'already_running'}
+        self.warm_task=asyncio.create_task(self.prewarm(self.warm_config,self.warm_partner))
+        return {'status':'queued'}
     async def prewarm(self,config,partner=None):
-        calls=[]
+        self.warm_state={'stage':'reading_contacts','total':0,'ready':0,'failed':0}
+        calls=[dict(peer_name='')]
         if partner and partner.get('name'):
             calls.append(dict(partner=True,peer_name=' '.join(filter(None,[partner.get('name'),partner.get('surname')]))))
-        for number,name in list(config.get('contacts',{}).items())[:16]:
-            if isinstance(name,str):calls.append(dict(peer_number=number,peer_name=name))
-        for call in calls:
-            text=phrase(call,self.config)
-            if not self.cached(text):await self.generate(text)
+        for number,name in config.get('contacts',{}).items():
+            if isinstance(name,str):calls.append(dict(peer_number=number,peer_extension=number,peer_name=name))
+        contact_error=False
+        if self.warm_source:
+            try:
+                visible=await self.warm_source.list_contacts()
+                from .model import normalize_number
+                names={}
+                for contact in visible:
+                    for number in contact['numbers']:
+                        normalized=normalize_number(number,config.get('country_code','44'))
+                        if normalized:names[normalized]=contact['name']
+                self.db.execute('DELETE FROM directory')
+                self.db.executemany('INSERT INTO directory VALUES(?,?)',names.items());self.db.commit()
+                for contact in visible:
+                    for number in contact['numbers']:
+                        calls.append(dict(peer_number=number,peer_extension=number,peer_name=contact['name']))
+            except Exception:contact_error=True
+        for member in config.get('team',[]):
+            if isinstance(member,dict) and member.get('name'):calls.append(dict(peer_extension=member.get('extension'),peer_name=member['name']))
+        voice=self.config['voice'];captured=dict(self.config,pronunciations=dict(self.config['pronunciations']))
+        texts=list(dict.fromkeys(phrase(c,captured) for c in calls))
+        # Plain DDI/internal plus configured queue/group names: these must match live phrases.
+        routes=list(dict.fromkeys(str(v) for k in ('queues','ring_groups') for v in config.get(k,{}).values() if isinstance(v,str)))
+        texts=list(dict.fromkeys(texts+[phrase(dict(c,queue_name=r),captured) for c in calls if not c.get('partner') for r in routes]))[:6000]
+        self.warm_state.update(stage='generating',total=len(texts),voice=voice,contacts_unavailable=contact_error)
+        self._preparation_status()
+        self.warm_ids=[]
+        for text in texts:
+            identifier=await self.generate(text,voice)
+            if identifier:
+                self.warm_ids.append(identifier);self.warm_state['ready']+=1
+            else:self.warm_state['failed']+=1
+            if (self.warm_state['ready']+self.warm_state['failed'])%10==0:self._preparation_status()
+            await asyncio.sleep(.05)
+        self.warm_state['stage']='complete' if not contact_error and not self.warm_state['failed'] else 'partial'
+        self._preparation_status()
     async def close(self):
+        if self.warm_task and self.warm_task is not asyncio.current_task():
+            self.warm_task.cancel();await asyncio.gather(self.warm_task,return_exceptions=True)
         self.install_cancel.set()
         if self.install_task:await asyncio.gather(self.install_task,return_exceptions=True)
         tasks=list(self.pending.values())
@@ -126,7 +170,7 @@ class Announcements:
         catalog=[dict(id=k,name=v['name'],installed=self.installed(k)) for k,v in VOICES.items()]
         return dict(self.config,voices=[v for v in catalog if v['installed']],voice_catalog=catalog,
             installation_available=bool(self.models_dir and self.models_dir.is_dir()),voice_install=dict(self.install_state),
-            status=self.status,cached=self.db.execute('SELECT COUNT(*) FROM clips').fetchone()[0])
+            pre_generation=dict(self.warm_state),status=self.status,cached=self.db.execute('SELECT COUNT(*) FROM clips').fetchone()[0])
     def installed(self,voice):
         if voice not in VOICES:return False
         if self.models_dir is None:return voice in DEFAULT_INSTALLED
@@ -152,7 +196,11 @@ class Announcements:
         value=settings(value)
         if not self.installed(value['voice']):raise ValueError('Install this voice before using it for calls')
         self.db.execute('DELETE FROM settings');self.db.execute('INSERT INTO settings VALUES(?)',(json.dumps(value),));self.db.commit()
-        self.config=value;return dict(status='saved')
+        self.config=value
+        if self.warm_task and not self.warm_task.done():self.warm_task.cancel()
+        self.warm_task=None
+        self.start_prewarm()
+        return dict(status='saved')
     def asset(self,identifier):
         if not isinstance(identifier,str) or not re.fullmatch('[0-9a-f]{64}',identifier):return None
         row=self.db.execute('SELECT audio FROM clips WHERE id=?',(identifier,)).fetchone()
@@ -185,7 +233,7 @@ class Announcements:
                 audio=await asyncio.to_thread(pcm_for_device,raw)
                 identifier=hashlib.sha256(audio).hexdigest()
                 self.db.execute('INSERT OR REPLACE INTO clips VALUES(?,?,?,?)',(key,identifier,audio,time.time()))
-                self.db.execute('DELETE FROM clips WHERE key NOT IN (SELECT key FROM clips ORDER BY used DESC LIMIT 64)')
+                self.db.execute('DELETE FROM clips WHERE key NOT IN (SELECT key FROM clips ORDER BY used DESC LIMIT 8192)')
                 self.db.commit();self.status='ready';return identifier
         except (aiohttp.ClientError,asyncio.TimeoutError,ValueError,wave.Error,EOFError,OSError,sqlite3.Error):
             if len(self.failed)>128:self.failed.clear()
@@ -214,6 +262,6 @@ class Announcements:
                 call['announcement_id']=identifier;call['announcement_volume']=self.config['volume'];warm.append(identifier)
             else:self.enqueue(text)
         # A small rolling selection keeps flash usage bounded. The broker holds the durable cache.
-        recent=[r[0] for r in self.db.execute('SELECT id FROM clips ORDER BY used DESC LIMIT 2')]
+        recent=self.warm_ids[:2] or [r[0] for r in self.db.execute('SELECT id FROM clips ORDER BY used DESC LIMIT 2')]
         body['announcement_preview']=self.preview_id
         body['announcement_assets']=list(dict.fromkeys(warm+([self.preview_id] if self.preview_id else [])+recent))[:4]

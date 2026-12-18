@@ -181,6 +181,8 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
         if phonebook is not None:
             state_config["phonebook_contacts"] = phonebook.cached_contacts()
             state_config["directory_names"] = phonebook.cached_extensions()
+        if speech:
+            state_config['phonebook_contacts']=dict(speech.contact_names(),**state_config.get('phonebook_contacts',{}))
         body = build_state(state_config, source.snapshot, connected=source.connected,
                            age_seconds=source.age_seconds, demo=demo,
                            status=source.status)
@@ -334,7 +336,8 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
     if speech:
         async def speech_lifetime(app):
             await speech.start()
-            warmup=asyncio.create_task(speech.prewarm(config,partner.snapshot() if partner else None))
+            speech.warm_source=presence_provider; speech.warm_config=config; speech.warm_partner=partner.snapshot() if partner else None
+            speech.start_prewarm();warmup=speech.warm_task
             yield
             warmup.cancel()
             await asyncio.gather(warmup,return_exceptions=True)
@@ -395,7 +398,11 @@ def create_app(config, source, token=None, demo=False, control_token=None, actio
             result=json.loads(response.text);result.update(device_commands.admin_snapshot())
             if photos:result['photo_frame']=photos.snapshot(admin=True)
             if media:result['call_media']=media.snapshot()
-            if speech:result['announcements']=speech.snapshot()
+            if speech:
+                speech.warm_partner=partner.snapshot() if partner else None
+                result['announcements']=speech.snapshot()
+            from .tablet import display_state
+            result['display_preview']=display_state(result,device_commands.admin_snapshot())
             if partner: result['partner_settings'] = partner.admin_snapshot(result)
             return result
         add_admin_routes(app, admin_token, admin_state, actions, notifications, calendar, device_commands, partner=partner, photos=photos, media=media, speech=speech)

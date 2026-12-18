@@ -84,3 +84,7 @@ Validation: 812 Python checks passed; Waveshare firmware built and application-
 only flashed, preserving NVS. Spaceagon source files were hash-verified on USB,
 with private configuration and CA unchanged. Screenshots above use synthetic
 events; they are host/browser previews, not photographs of either display.
+
+## Device previews and prepared caller speech
+
+[Three-screen simulation, demo tour and announcement preparation](ANNOUNCEMENT-CACHE-AND-PREVIEWS.md).

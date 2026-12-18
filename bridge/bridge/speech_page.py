@@ -53,3 +53,10 @@ $('speechPrepare').onclick=()=>previewSpeech(false);
 $('speechSample').onclick=()=>previewSpeech(true);
 $('speechPlay').onclick=()=>perform('device',{device:'waveshare',action:'ringtone_test',value:speechId});
 """
+
+SECTION = SECTION.replace('</article>', '<h3>Prepare your contacts</h3><div><button id="speechWarm">Prepare team &amp; contact announcements</button><p id="speechWarmStatus"></p><small>Persistent broker cache. Waveshare keeps a smaller rolling flash cache.</small></div></article>')
+SCRIPT += r"""
+$('speechWarm').onclick=()=>perform('device',{device:'broker',action:'announcement_prewarm',value:{}});
+const syncSpeechWarmOriginal=syncCallMedia;
+syncCallMedia=function(s){syncSpeechWarmOriginal(s);const j=s.announcements?.pre_generation||{};$('speechWarmStatus').textContent='Announcement preparation: '+(j.stage||'idle')+' · '+(j.ready||0)+' / '+(j.total||0)+' ready'+(j.failed?' · '+j.failed+' failed':'')+(j.contacts_unavailable?' · 3CX contact read unavailable; retry preparation':'');$('speechWarm').disabled=['reading_contacts','generating'].includes(j.stage)};
+"""

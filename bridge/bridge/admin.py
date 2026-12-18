@@ -106,7 +106,7 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
         from .admin_page import PAGE
         return web.Response(text=PAGE, content_type='text/html', headers={
             'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
-            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; media-src blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
+            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; media-src blob:; frame-src blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"})
 
     async def api(request):
         supplied = request.headers.get('Authorization', '')
@@ -115,6 +115,9 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
         if request.headers.get('X-Spaceport-Admin') != '1':
             return web.json_response({'error': 'admin_header_required'}, status=403)
         if request.method == 'GET':
+            if request.query.get('preview')=='tablet':
+                from .device_preview_page import tablet_preview
+                return web.json_response({'html':tablet_preview()})
             if media and ('ringtonePreview' in request.query or 'callerPhoto' in request.query):
                 audio='ringtonePreview' in request.query
                 raw=media.asset(request.query['ringtonePreview' if audio else 'callerPhoto'],'audio' if audio else 'preview')
@@ -132,6 +135,8 @@ def add_routes(app, token, get_state, actions, notifications, calendar, commands
             data = await request.clone(client_max_size=3*1024*1024 if (photos or media) else 8192).json()
             if not isinstance(data, dict): raise ValueError()
             action = request.match_info['action']
+            if action=='device' and speech and data=={'device':'broker','action':'announcement_prewarm','value':{}}:
+                return web.json_response(speech.start_prewarm(),status=202)
             if action=='device' and speech and data.get('device')=='broker' and data.get('action')=='voice_install' and set(data)=={'device','action','value'}:
                 return web.json_response(speech.start_install(data['value']),status=202)
             if action=='device' and speech and data.get('device')=='broker' and data.get('action') in ('announcement_settings','announcement_preview') and set(data)=={'device','action','value'}:
